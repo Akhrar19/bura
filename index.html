@@ -27,7 +27,8 @@ label{display:block;font-size:14px;color:var(--dim);margin:14px 0 6px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .row>*{flex:1 1 auto}
 .panel{background:#00000038;border:1px solid #ffffff1f;border-radius:18px;padding:16px;margin-top:14px}
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.seg button{padding:8px 2px;font-size:15px;line-height:1.15}
 .seg button{background:#ffffff14;color:var(--ink);border:1px solid #ffffff2a}
 .seg button.on{background:var(--gold);color:#1d1400}
 .code{font:800 34px Rubik,sans-serif;letter-spacing:4px;color:var(--gold)}
@@ -138,11 +139,12 @@ label{display:block;font-size:14px;color:var(--dim);margin:14px 0 6px}
 <script>
 {
 /* ================= Карты и правила ================= */
-const RANKS = '79JQKTA', PTS = {J:2, Q:3, K:4, T:10, A:11};
-const RNAME = {'7':'7','9':'9',J:'В',Q:'Д',K:'К',T:'10',A:'Т'};
+const RANKS = '6789JQKTA', PTS = {J:2, Q:3, K:4, T:10, A:11};
+const RNAME = {'6':'6','7':'7','8':'8','9':'9',J:'В',Q:'Д',K:'К',T:'10',A:'Т'};
 const SUIT = {S:'♠', C:'♣', H:'♥', D:'♦'};
 const rk = c => RANKS.indexOf(c[0]), su = c => c[1], pt = c => PTS[c[0]] || 0, isRed = c => c[1]==='H' || c[1]==='D';
-const fullDeck = () => [...'SCHD'].flatMap(s => [...RANKS].map(r => r+s));
+// 2–4 игрока: 28 карт (7, 9, В, Д, К, 10, Т); 5–6 игроков: 36 карт (добавляются 6 и 8)
+const fullDeck = (n=2) => [...'SCHD'].flatMap(s => [...(n>=5 ? '6789JQKTA' : '79JQKTA')].map(r => r+s));
 function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 const beats = (a,b,tr) => su(a)===su(b) ? rk(a)>rk(b) : su(a)===tr;
 function beatsAll(mine, target, tr){
@@ -160,8 +162,9 @@ function canBeatAny(hand, target, tr){
     return false; };
   return hand.length>=target.length && go(0);
 }
-const sideOf = (S,s) => S.n===4 ? s%2 : s;
-const nSides = S => S.n===4 ? 2 : S.n;
+const sideOf = (S,s) => S.n===4 ? s%2 : S.n===6 ? s%3 : s;
+const nSides = S => S.n===4 ? 2 : S.n===6 ? 3 : S.n;
+const partnerOf = (n,s) => n===4 ? (s+2)%4 : n===6 ? (s+3)%6 : -1;
 // Три туза вне очереди — только если среди них козырный туз
 const special = (cards,S) => (cards.length===3 && cards.every(c=>c[0]==='A') && cards.includes('A'+S.tr)) || (cards.length===4 && cards.every(c=>su(c)===S.tr));
 const minOthers = (S,s) => Math.min(99, ...S.hands.filter((h,i)=> i!==s && h.length).map(h=>h.length));
@@ -173,11 +176,12 @@ const need = S => S.trick ? S.trick.p[0].c.length : 0;
 const nextResp = S => S.trick.q[S.trick.p.length-1];
 
 function newTable(n, host){
-  return {v:1, n, host, seats:Array(n).fill(null), names:{}, phase:'lobby', pens:Array(n===4?2:n).fill(0), mult:1, starter:0, msg:''};
+  return {v:1, n, host, seats:Array(n).fill(null), names:{}, phase:'lobby', pens:Array(n===4?2:n===6?3:n).fill(0), mult:1, starter:0, msg:''};
 }
 function deal(S){
-  let d = shuffle(fullDeck());
+  let d = shuffle(fullDeck(S.n));
   if(S.n===3){ const k = d.findIndex(c=>c[0]==='7'); d.splice(k,1); } // втроём одна семёрка убирается: 27 карт
+  if(S.n===5){ const k = d.findIndex(c=>c[0]==='6'); d.splice(k,1); } // впятером одна шестёрка убирается: 35 карт
   // Козырь — открытая карта, под ней одна закрытая. Закрытую добирают последней:
   // она открывается, и её масть становится новым козырем.
   S.tc = d[d.length-2]; S.hid = d[d.length-1]; S.tr = su(S.tc); S.last = null;
@@ -223,8 +227,8 @@ function resolve(S){
   if(S.phase==='play' && S.hands.every(h=>!h.length)) endGame(S);
 }
 function endGame(S){
-  const ns = nSides(S), three = S.n===3;
-  const ok = three?40:60, low = three?25:40;
+  const ns = nSides(S);
+  const [ok, low] = S.n===5 ? [24,15] : (S.n===3 || S.n===6) ? [40,25] : [60,40];
   const sp = Array(ns).fill(0), st = Array(ns).fill(false);
   S.pts.forEach((p,i)=>{ sp[sideOf(S,i)]+=p; if(S.tk[i]) st[sideOf(S,i)]=true; });
   const raw = sp.map((p,k)=> !st[k] ? 6 : p<low ? 4 : p<ok ? 2 : 0);
@@ -243,7 +247,7 @@ function endGame(S){
 }
 function beginParty(S){
   S.pens = Array(nSides(S)).fill(0); S.mult = 1; S.loser = null; S.res = null;
-  if(S.n===3){ S.starter = Math.floor(Math.random()*3); deal(S); }
+  if(S.n===3 || S.n>=5){ S.starter = Math.floor(Math.random()*S.n); deal(S); }
   else { S.phase='color'; S.col=[null,null]; S.cby=[null,null]; S.rev=null; S.msg=''; }
 }
 function nm(S,i){ const pid=S.seats[i]; return pid ? (S.names[pid]||'Игрок') : 'Свободно'; }
@@ -349,7 +353,7 @@ function schedule(){
   const wait = S.phase==='reveal' ? 2500 : (S.trick && S.trick.done) ? 900 : 0;
   if(wait){ const v=S.v; timer = setTimeout(()=>{ if(S.v!==v) return; const n=structuredClone(S); if(advance(n)){ n.v=S.v+1; setState(n); broadcast(); } }, wait); }
 }
-function valid(s){ return s && typeof s==='object' && Number.isInteger(s.v) && [2,3,4].includes(s.n) && Array.isArray(s.seats) && typeof s.host==='string'; }
+function valid(s){ return s && typeof s==='object' && Number.isInteger(s.v) && [2,3,4,5,6].includes(s.n) && Array.isArray(s.seats) && typeof s.host==='string'; }
 
 async function enter(c, n){
   code = c; ls.set('bura-last', code); netErr = '';
@@ -420,7 +424,7 @@ function renderHome(){
   <div class="panel">
     <h2>Новый стол</h2>
     <p class="muted">Сколько игроков?</p>
-    <div class="seg" id="seg">${[2,3,4].map(n=>`<button data-n="${n}" class="${n===newN?'on':''}">${n}${n===4?' (пары)':''}</button>`).join('')}</div>
+    <div class="seg" id="seg">${[2,3,4,5,6].map(n=>`<button data-n="${n}" class="${n===newN?'on':''}">${n}${n===4||n===6?' (пары)':''}</button>`).join('')}</div>
     <div class="row" style="margin-top:12px"><button id="create" ${room?'':'disabled'}>Создать стол</button></div>
   </div>
   <div class="panel">
@@ -431,6 +435,7 @@ function renderHome(){
     <p>Колода: 7, 9, В, Д, К, 10, Т во всех мастях — 28 карт (втроём одна семёрка убирается — 27). Очки: Т 11, 10 — 10, К 4, Д 3, В 2. Всего 120. На руках по 4 карты. Козырь — открытая карта, под ней лежит одна закрытая. Её добирают самой последней: она открывается, и её масть становится козырем до конца игры (может остаться та же).</p>
     <p>Заходят 1–4 картами одной масти. Следующие по кругу либо бьют все карты (старшей той же масти или козырем) и перехватывают взятку, либо скидывают столько же карт рубашкой вверх. Взятку забирает последний, кто побил. Он добирает первым и ходит.</p>
     <p>Вне очереди можно зайти тремя тузами (если среди них есть козырный туз) или Бурой (4 козыря). Четыре туза на руках сразу заканчивают партию.</p>
+    <p>На 5–6 игроков в колоду добавляются шестёрки и восьмёрки (36 карт, очки те же), впятером одна шестёрка убирается. Впятером каждый сам за себя: 24+ без штрафа, 15–23 — 2, меньше 15 — 4. Вшестером три пары (напарник — напротив, через двоих), как втроём: 40+ без штрафа, 25–39 — 2, меньше 25 — 4.</p>
     <p>Вдвоём и вчетвером (пара — напротив): 60+ без штрафа, 40–59 — 2, меньше 40 — 4, без взяток — 6. Втроём: 40+ без штрафа, 25–39 — 2, меньше 25 — 4, без взяток — 6. Ничья — «яйцо»: штраф следующей игры удваивается. Набрал 12 штрафных — проиграл партию.</p>
   </details>`;
   const nmI = document.getElementById('nm');
@@ -441,10 +446,12 @@ function renderHome(){
   document.getElementById('go').onclick = () => { if(needName()) return; const c=document.getElementById('cd').value.trim().toLowerCase().replace(/[^a-z0-9]/g,''); if(c.length>=3) enter(c); };
 }
 
-function seatLabel(i){ return S.n===4 ? (i%2===0 ? 'Пара А' : 'Пара Б') : 'Место '+(i+1); }
+function seatLabel(i){ return S.n===4 || S.n===6 ? 'Пара '+'АБВ'[sideOf(S,i)] : 'Место '+(i+1); }
 function renderLobby(){
   const n = S.n, my = mySeat();
-  const pos = n===2 ? [[50,8],[50,92]] : n===3 ? [[50,8],[90,72],[10,72]] : [[50,8],[92,50],[50,92],[8,50]];
+  // места по кругу: 2 — друг напротив друга, 4 — квадрат, 6 — шестиугольник
+  const pos = n===2 ? [[50,8],[50,92]] : n===3 ? [[50,8],[90,72],[10,72]] : n===4 ? [[50,8],[92,50],[50,92],[8,50]]
+    : S.seats.map((_,i)=>{ const a = i*2*Math.PI/n; return [50+42*Math.sin(a), 50-42*Math.cos(a)]; });
   const seats = S.seats.map((pid,i)=>{
     const [x,y] = pos[i];
     const st = `left:${x}%;top:${y}%`;
@@ -458,7 +465,7 @@ function renderLobby(){
     <p class="muted">Код стола — скажите его друзьям</p>
     <div class="code">${esc(code.toUpperCase())}</div>
   </div>
-  <div class="table"><div class="felt">${n===4?'Напарник сидит напротив':'Выберите место'}</div>${seats}</div>
+  <div class="table"><div class="felt">${n===4||n===6?'Напарник сидит напротив':'Выберите место'}</div>${seats}</div>
   ${my<0 ? '<p style="text-align:center">Нажмите на свободное место, чтобы сесть.</p>' : ''}
   <div class="acts">
     ${my>=0 ? '<button class="sec" id="stand">Встать</button>' : ''}
@@ -475,7 +482,7 @@ function hostBanner(){
 }
 
 function sideName(k){
-  if(S.n===4){ const a=S.seats.filter((_,i)=>i%2===k).map(p=>S.names[p]||'Игрок'); return a.join(' и '); }
+  if(S.n===4 || S.n===6){ const a=S.seats.filter((_,i)=>sideOf(S,i)===k).map(p=>S.names[p]||'Игрок'); return a.join(' и '); }
   return S.names[S.seats[k]]||'Игрок';
 }
 function renderTable(){
@@ -485,7 +492,7 @@ function renderTable(){
   const turnSeat = S.phase==='play' ? (S.trick ? (S.trick.done?-1:nextResp(S)) : S.turn) : -1;
   const opps = order.map(i=>`<div class="opp ${turnSeat===i?'turn':''} ${online.has(S.seats[i])?'':'off'}">
       <div class="nm">${turnSeat===i?'<span class="dot"></span>':''}${esc(nm(S,i))}</div>
-      <div class="tag">${turnSeat===i ? (S.trick?'отвечает':'ходит') : n===4 && my>=0 && i===(my+2)%4 ? 'напарник' : '&nbsp;'}</div>
+      <div class="tag">${turnSeat===i ? (S.trick?'отвечает':'ходит') : my>=0 && i===partnerOf(n,my) ? 'напарник' : '&nbsp;'}</div>
       <div class="minis">${(S.hands?S.hands[i]:[]).map(()=>backH()).join('')}</div></div>`).join('');
   let mid = '';
   if(S.hands){
