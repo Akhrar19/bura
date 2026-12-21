@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Позы стикмана</title>
+<meta name="claude:search" content="Редактор поз стикмана: части тела двигаются пальцем или мышью, длина не меняется. Кнопка «Фиксация» сохраняет позу в пронумерованный ряд, сохранённые позы можно проиграть подряд в 12 кадров в секунду, как в аниме. Чернильный стикман на фоне закатного солнца и ворот тории. Pose editor, stick figure animator, keyframe tool.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#1a0d1c;--paper:#fff3df;--red:#d4213d;--aqua:#3fe0d0;--l:max(16px,env(safe-area-inset-left,0px));--r:max(16px,env(safe-area-inset-right,0px))}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{display:flex;flex-direction:column;background:#2b1230;color:var(--paper);font:500 16px/1.4 "M PLUS 1p",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#stage{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}
+canvas.drag{cursor:grabbing}
+header{position:absolute;top:max(12px,env(safe-area-inset-top,0px));left:var(--l);right:var(--r);display:flex;gap:8px;align-items:flex-start;pointer-events:none}
+header div{margin-right:auto}
+h1{font:400 clamp(24px,5vw,34px)/1.05 "Dela Gothic One","M PLUS 1p",sans-serif;margin:0 0 6px;text-shadow:0 2px 0 var(--ink)}
+#say{margin:0;font-weight:800;max-width:34ch;text-shadow:0 1px 0 var(--ink),0 0 7px var(--ink)}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--aqua);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+header button{pointer-events:auto;width:46px;height:46px;flex:none;border-radius:50%;background:var(--ink);display:grid;place-items:center}
+svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;display:block}
+header svg{width:24px;height:24px;stroke-width:2.4}
+footer{padding:12px var(--r) max(14px,env(safe-area-inset-bottom,0px)) var(--l)}
+#row{display:flex;gap:10px;overflow-x:auto;padding:4px 4px 12px;min-height:112px;touch-action:pan-x}
+#row p{margin:auto 0;opacity:.85}
+.p{flex:none;width:80px;position:relative}
+.p>button:first-child{display:block;width:80px;height:94px;background:#ffb07c;color:var(--ink);padding:0;text-align:center;font-weight:800;font-size:14px;line-height:1}
+.p svg{width:80px;height:74px;stroke-width:6}
+.p.on>button:first-child{background:var(--paper);box-shadow:0 0 0 3px var(--aqua)}
+.del{position:absolute;right:-2px;top:-2px;width:36px;height:36px;display:none;place-items:center}
+.p.on .del{display:grid}.del svg{width:24px;height:24px;padding:5px;background:var(--red);border-radius:50%;stroke-width:4;color:var(--paper)}
+#act{display:flex;gap:10px}
+#fix{flex:1;max-width:420px;background:var(--red);font:400 21px/1 "Dela Gothic One",sans-serif;min-height:58px;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%)}
+#fix:hover{background:#ee3854}
+#play,#copy{background:var(--ink);font-weight:800;padding:8px 16px;min-height:58px;border-radius:4px}
+[hidden]{display:none!important}
+@media(max-height:460px){#row{min-height:0;padding-bottom:8px}.p>button:first-child{height:62px}.p svg:not(.x){height:44px}footer{padding-top:6px;padding-bottom:8px;display:flex;gap:14px;align-items:center}#row{flex:1}#act{flex:none}#fix{padding:0 28px}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" aria-label="Стикман, части тела которого можно двигать"></canvas>
+  <header><div><h1>Позы стикмана</h1><p id="say" role="status">Тяни за кружки. За бирюзовый кружок двигается всё тело.</p></div>
+    <button id="undo" aria-label="Отменить" title="Отменить"><svg viewBox="0 0 24 24"><path d="M9 5L4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button id="reset" aria-label="Обычная стойка" title="Обычная стойка"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.500" r="2.500"/><path d="M12 7v8M12 9l-5 5M12 9l5 5M12 15l-4 7M12 15l4 7"/></svg></button>
+  </header>
+</div>
+<footer>
+  <div id="row"></div>
+  <div id="act"><button id="fix">Фиксация</button><button id="play" disabled>Проиграть</button><button id="copy" hidden>Скопировать позы</button></div>
+</footer>
+<script>
+{
+const $=i=>document.getElementById(i),TAU=Math.PI*2,D=Math.PI/180,INK='#1a0d1c',FAR='#7a2c52',PAPER='#fff3df',AQUA='#3fe0d0';
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+/* Кости: сустав -> [родитель, длина]. Углы абсолютные, в градусах: 0 вниз, 90 вперёд (вправо), 180 вверх.
+   F: ближние к зрителю рука и нога, B: дальние. Позицию тела задаёт таз: x, y (0 земля, минус вверх). */
+const B={chest:['hip',21],neck:['chest',21],head:['neck',17],elbowF:['sh',21],handF:['elbowF',21],elbowB:['sh',21],handB:['elbowB',21],kneeF:['hip',28],footF:['kneeF',28],kneeB:['hip',28],footB:['kneeB',28]};
+const KEYS=Object.keys(B),KIDS={chest:['neck','head','elbowF','handF','elbowB','handB'],neck:['head','elbowF','handF','elbowB','handB'],elbowF:['handF'],elbowB:['handB'],kneeF:['footF'],kneeB:['footB']};
+const BASE={x:0,y:-54,chest:174,neck:172,head:174,elbowF:22,handF:48,elbowB:-22,handB:6,kneeF:20,footF:4,kneeB:-14,footB:-24};
+const copy=p=>({...p});
+const clean=p=>{const o={};for(const k in BASE){const v=Number(p?.[k]);o[k]=Number.isFinite(v)?v:BASE[k]}return o};
+function joints(p){
+  const J={hip:[p.x,p.y]};
+  for(const k of KEYS){const[a,l]=B[k],o=J[a];J[k]=[o[0]+Math.sin(p[k]*D)*l,o[1]+Math.cos(p[k]*D)*l];
+    if(k==='neck')J.sh=[J.chest[0]+(J.neck[0]-J.chest[0])*.8,J.chest[1]+(J.neck[1]-J.chest[1])*.8]}
+  return J;
+}
+const low=p=>{const J=joints(p);let m=-1e9;for(const k in J)m=Math.max(m,J[k][1]+(k==='head'?11:0));return m};
+const wrap=a=>((a+180)%360+360)%360-180;
+
+let pose=clean(store.get('poses.draft')||BASE),air=low(pose)<-7,undo=[],list=[],sel=null,drag=null,playing=null,settle=0;
+settleNow();
+function settleNow(){pose.y-=low(pose)*(air&&low(pose)<0?0:1)}
+
+/* ---------- Сцена ---------- */
+const cv=$('c'),g=cv.getContext('2d'),bg=document.createElement('canvas');let W,H,S,CX,GY,dpr;
+function size(){
+  dpr=Math.min(2,devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;if(!W||!H)return;cv.width=bg.width=W*dpr;cv.height=bg.height=H*dpr;
+  S=Math.min(W/205,H/205);CX=W/2;GY=H*.88;scene(bg.getContext('2d'));draw();
+}
+function scene(c){
+  c.setTransform(dpr,0,0,dpr,0,0);const q=c.createLinearGradient(0,0,0,GY);q.addColorStop(0,'#b9233f');q.addColorStop(1,'#ffb07c');c.fillStyle=q;c.fillRect(0,0,W,H);
+  const r=S*72;c.fillStyle='#fff0cf';c.globalAlpha=.18;c.beginPath();c.arc(CX,GY-S*70,r*1.3,0,TAU);c.fill();c.globalAlpha=1;c.beginPath();c.arc(CX,GY-S*70,r,0,TAU);c.fill();
+  const hill=(f,col)=>{c.fillStyle=col;c.beginPath();c.moveTo(0,H);for(let x=0;x<=W+8;x+=8)c.lineTo(x,GY-f((x-CX)/S)*S);c.lineTo(W+8,H);c.fill()};
+  hill(x=>14+34*Math.max(0,1-Math.abs(x-105)/75)**1.5+44*Math.max(0,1-Math.abs(x+130)/95)**1.4,'#e8785f');
+  hill(x=>7+5*Math.sin(x*.03+1)+3*Math.sin(x*.071),'#b8475a');
+  c.fillStyle='#8c3556';for(const d of[-1,1]){c.beginPath();c.moveTo(CX+d*S*70,GY-S*122);c.lineTo(CX+d*S*78,GY-S*122);c.lineTo(CX+d*S*84,GY);c.lineTo(CX+d*S*74,GY);c.fill()}
+  c.fillRect(CX-S*92,GY-S*108,S*184,S*7);c.beginPath();c.moveTo(CX-S*112,GY-S*138);c.quadraticCurveTo(CX,GY-S*128,CX+S*112,GY-S*138);c.lineTo(CX+S*106,GY-S*123);c.quadraticCurveTo(CX,GY-S*117,CX-S*106,GY-S*123);c.fill();
+  c.fillStyle='#2b1230';c.fillRect(0,GY,W,H-GY);c.fillStyle='#ff9a6b';c.fillRect(0,GY,W,2);
+}
+const LB=[['sh','elbowB','handB'],['hip','kneeB','footB']],LF=[['hip','kneeF','footF'],['sh','elbowF','handF']];
+function draw(){
+  if(!W)return;const p=playing?playing.pose:pose,J=joints(p),X=k=>CX+J[k][0]*S,Y=k=>GY+J[k][1]*S;
+  g.setTransform(1,0,0,1,0,0);g.drawImage(bg,0,0);g.setTransform(dpr,0,0,dpr,0,0);g.lineCap=g.lineJoin='round';
+  const hr=10.5*S,lines=(ls,w,c)=>{g.lineWidth=w*S;g.strokeStyle=c;g.beginPath();for(const l of ls)l.forEach((k,i)=>i?g.lineTo(X(k),Y(k)):g.moveTo(X(k),Y(k)));g.stroke()};
+  const spine=[['hip','chest','neck','head']];
+  g.fillStyle='#0004';g.beginPath();g.ellipse(CX+p.x*S,GY+4,24*S,3*S,0,0,TAU);g.fill();
+  lines(LB,9.6,PAPER);lines(LB,7.4,FAR);
+  lines([...spine,...LF],9.6,PAPER);g.fillStyle=PAPER;g.beginPath();g.arc(X('head'),Y('head'),hr+1.1*S,0,TAU);g.fill();
+  /* голова с волосами повторяет героя игры: по глазу видно, куда он смотрит */
+  g.save();g.translate(X('head'),Y('head'));g.rotate((180-p.head)*D);g.scale(S,S);
+  const poly=a=>{g.beginPath();a.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.closePath()};
+  poly([[10,-6],[13,-13],[5,-12],[4,-24],[-3,-14],[-11,-23],[-11,-10],[-23,-12],[-14,-2],[-21,3],[-9,7],[0,-4]]);g.strokeStyle=PAPER;g.lineWidth=2.2;g.stroke();g.fillStyle=INK;g.fill();
+  g.beginPath();g.arc(0,0,10.5,0,TAU);g.fill();g.fillStyle=PAPER;poly([[3,-2],[11,-4],[10.500,1],[5,1.500]]);g.fill();g.restore();
+  lines([...spine.map(l=>l.slice(0,3)),...LF],7.4,INK);
+  if(playing)return;
+  for(const k of['handB','elbowB','footB','kneeB','chest','neck','head','footF','kneeF','handF','elbowF','hip']){
+    const on=drag?.k===k,r=k==='hip'?9.5:7.5;g.beginPath();g.arc(X(k),Y(k),on?r+4:r,0,TAU);g.fillStyle=k==='hip'||on?AQUA:k.endsWith('B')?'#f3a9b4':PAPER;g.fill();g.lineWidth=2.5;g.strokeStyle=INK;g.stroke();
+  }
+}
+/* ---------- Перетаскивание ---------- */
+const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left-CX)/S,(e.clientY-r.top-GY)/S]};
+cv.addEventListener('pointerdown',e=>{
+  if(playing){stop();return}if(drag)return;
+  const m=at(e),J=joints(pose);let k=null,best=(e.pointerType==='mouse'?24:42)/S;
+  for(const n of['elbowF','handF','kneeF','footF','hip','head','neck','chest','elbowB','handB','kneeB','footB']){const d=Math.hypot(J[n][0]-m[0],J[n][1]-m[1]);if(d<best-.01){best=d;k=n}}
+  if(!k)return;cancelAnimationFrame(settle);
+  drag={k,id:e.pointerId,m,j:J[k],was:copy(pose),moved:false};try{cv.setPointerCapture(e.pointerId)}catch{}cv.classList.add('drag');draw();
+});
+cv.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;const m=at(e),k=drag.k,tx=drag.j[0]+m[0]-drag.m[0],ty=drag.j[1]+m[1]-drag.m[1];
+  if(Math.hypot(m[0]-drag.m[0],m[1]-drag.m[1])>1)drag.moved=true;if(!drag.moved)return;
+  if(k==='hip'){pose.x=Math.max(-W/2/S,Math.min(W/2/S,tx));pose.y=Math.max(-GY/S+20,ty);const l=low(pose);if(l>0)pose.y-=l}
+  else{const o=joints(pose)[B[k][0]],dx=tx-o[0],dy=ty-o[1];if(Math.hypot(dx,dy)>3){const a=Math.atan2(dx,dy)/D,d=wrap(a-pose[k]);pose[k]=wrap(pose[k]+d);for(const n of KIDS[k]||[])pose[n]=wrap(pose[n]+d)}}
+  draw();
+});
+function drop(e){
+  if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;cv.classList.remove('drag');
+  if(d.moved){undo.push(d.was);if(undo.length>100)undo.shift();if(d.k==='hip')air=low(pose)<-7;pick(null);land()}draw();ui();
+}
+cv.addEventListener('pointerup',drop);cv.addEventListener('pointercancel',drop);
+/* После движения стоящий стикман сам встаёт на землю; поднятый за таз остаётся в воздухе */
+function land(){
+  const from=pose.y;settleNow();const to=pose.y;pose.y=from;const t0=performance.now();
+  store.set('poses.draft',{...pose,y:to});
+  const f=t=>{const q=Math.min(1,Math.max(0,(t-t0)/110));pose.y=from+(to-from)*q;draw();if(q<1)settle=requestAnimationFrame(f)};settle=requestAnimationFrame(f);
+}
+function load(p){cancelAnimationFrame(settle);pose=clean(p);air=low(pose)<-7;settleNow();store.set('poses.draft',pose);draw();ui()}
+/* ---------- Список поз ---------- */
+const say=s=>{$('say').textContent=s};
+const saveLocal=()=>store.set('poses.list',list);
+const nextN=()=>list.reduce((m,p)=>Math.max(m,p.n),0)+1;
+function thumb(p){
+  const J=joints(p),v=Object.values(J),x=v.map(a=>a[0]),y=v.map(a=>a[1]),cx=(Math.min(...x)+Math.max(...x))/2,cy=(Math.min(...y)+Math.max(...y))/2,h=Math.max(100,Math.max(...y)-Math.min(...y)+34,Math.max(...x)-Math.min(...x)+34);
+  const f=n=>(+n).toFixed(1),l=(ks,c)=>`<path stroke="${c}" d="M${ks.map(k=>f(J[k][0])+' '+f(J[k][1])).join('L')}"/>`;
+  return`<svg viewBox="${f(cx-h/2)} ${f(cy-h/2)} ${f(h)} ${f(h)}" aria-hidden="true">${LB.map(k=>l(k,'#a8485f')).join('')}${[...LF,['hip','chest','neck','head']].map(k=>l(k,INK)).join('')}<circle cx="${f(J.head[0])}" cy="${f(J.head[1])}" r="10.500" fill="${INK}" stroke="none"/></svg>`;
+}
+function rows(){
+  list.sort((a,b)=>a.n-b.n);
+  $('row').innerHTML=list.length?list.map((p,i)=>`<div class="p${p.id===sel?' on':''}"><button data-i="${i}" aria-label="Открыть позу ${+p.n}">${thumb(p.pose)}Поза ${+p.n}</button><button class="del" data-d="${i}" aria-label="Удалить позу ${+p.n}"><svg class="x" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>`).join(''):'<p>Здесь появятся зафиксированные позы.</p>';
+}
+function pick(id){if(sel!==id){sel=id;rows()}}
+function ui(){$('undo').disabled=!undo.length;$('play').disabled=list.length<2&&!playing;$('play').textContent=playing?'Стоп':'Проиграть';$('copy').hidden=!(offline&&list.length)}
+$('row').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;if(playing)stop();
+  if(b.dataset.d){const p=list[+b.dataset.d];list=list.filter(q=>q!==p);sel=null;saveLocal();rows();ui();say(`Поза ${p.n} удалена.`);if(p.saved&&col)col.doc(p.id).delete().catch(()=>{list.push(p);saveLocal();rows();ui();say(`Не получилось удалить позу ${p.n}. Попробуй ещё раз.`)});return}
+  const p=list[+b.dataset.i];undo.push(copy(pose));load(p.pose);pick(p.id);
+});
+$('fix').onclick=()=>{
+  if(playing)stop();if(drag)return;cancelAnimationFrame(settle);settleNow();
+  const r={};for(const k in pose)r[k]=Math.round(pose[k]*10)/10;
+  const p={id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),n:nextN(),pose:r,air,saved:false};
+  list.push(p);sel=p.id;saveLocal();rows();ui();draw();$('row').scrollLeft=1e6;
+  if(offline)say(`Поза ${p.n} зафиксирована на этом устройстве. Скопируй позы и вставь в чат.`);else{say(`Сохраняю позу ${p.n}…`);push(p)}
+};
+$('undo').onclick=()=>{if(playing)stop();if(undo.length){load(undo.pop());pick(null);ui()}};
+$('reset').onclick=()=>{if(playing)stop();undo.push(copy(pose));load(BASE);pick(null)};
+$('copy').onclick=()=>{const t='Позы стикмана: '+JSON.stringify(list.map(({n,air,pose})=>({n,air,...pose})));navigator.clipboard.writeText(t).then(()=>say('Скопировано. Вставь это в чат.'),()=>say('Браузер не дал скопировать.'))};
+/* ---------- Проигрывание: ровно 12 кадров в секунду, рывками, как в аниме ---------- */
+const mix=(a,b,t)=>{const o={};for(const k in a)o[k]=k==='x'||k==='y'?a[k]+(b[k]-a[k])*t:a[k]+wrap(b[k]-a[k])*t;return o};
+function stop(){clearInterval(playing?.t);playing=null;draw();ui()}
+$('play').onclick=()=>{
+  if(playing){stop();return}
+  const f=[];list.forEach((p,i)=>{const b=list[(i+1)%list.length];f.push(p.pose,p.pose,p.pose);if(i<list.length-1)f.push(mix(p.pose,b.pose,.3),mix(p.pose,b.pose,.8));else f.push(p.pose,p.pose,p.pose)});
+  let i=0;playing={pose:f[0],t:setInterval(()=>{i=(i+1)%f.length;playing.pose=f[i];draw()},1000/12)};say('12 кадров в секунду, как в аниме.');draw();ui();
+};
+/* ---------- Общее хранилище страницы ---------- */
+let col=null,offline=false;const busy=new Set();
+async function push(p){
+  if(!col||p.saved||busy.has(p.id))return;busy.add(p.id);
+  try{await col.doc(p.id).set({n:p.n,air:p.air,pose:p.pose,at:new Date().toISOString()});p.saved=true;saveLocal();say(`Поза ${p.n} зафиксирована. Напиши в чате, что это за поза и для чего.`)}
+  catch{goOffline(`Поза ${p.n} пока только на этом устройстве. Скопируй позы и вставь в чат.`)}
+  busy.delete(p.id);
+}
+function goOffline(s){offline=true;if(s)say(s);ui()}
+async function connect(){
+  const T=setTimeout(()=>goOffline(list.length?'Общее хранилище не отвечает. Позы лежат на этом устройстве.':''),10000);
+  const db=await window.claude?.use?.('db').catch(()=>null);
+  if(!db){clearTimeout(T);goOffline('');return}
+  col=db.collection('poses');
+  col.onSnapshot(s=>{
+    if(s.metadata?.fromCache)return;clearTimeout(T);offline=false;
+    const got=s.docs.map(d=>{const v=d.data();return{id:d.id,n:Math.round(Number(v.n))||0,air:!!v.air,pose:clean(v.pose),saved:true}}),ids=new Set(got.map(p=>p.id));
+    const mine=list.filter(p=>!ids.has(p.id)&&(!p.saved||busy.has(p.id)));list=got;
+    for(const p of mine){if(list.some(q=>q.n===p.n))p.n=nextN();list.push(p)}
+    if(sel&&!list.some(p=>p.id===sel))sel=null;saveLocal();rows();ui();mine.forEach(push);
+  },()=>{clearTimeout(T);goOffline('Нет связи с общим хранилищем. Позы лежат на этом устройстве.')});
+}
+list=(Array.isArray(store.get('poses.list'))?store.get('poses.list'):[]).filter(p=>p&&p.id).map(p=>({id:String(p.id),n:Math.round(Number(p.n))||0,air:!!p.air,pose:clean(p.pose),saved:!!p.saved}));
+rows();ui();new ResizeObserver(size).observe(cv);size();connect();
+}
+</script>
+</body>
+</html>
