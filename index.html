@@ -135,7 +135,6 @@ label{display:block;font-size:14px;color:var(--dim);margin:14px 0 6px}
 <body>
 <div id="app"><h1>Бура</h1><p class="muted">Загрузка…</p></div>
 
-<script src="peerjs.min.js"></script>
 <script>
 {
 /* ================= Карты и правила ================= */
@@ -366,7 +365,7 @@ function valid(s){ return s && typeof s==='object' && Number.isInteger(s.v) && [
 async function enter(c, n){
   code = c; ls.set('bura-last', code); netErr = '';
   if(!room){ render(); return; }
-  if(!n){ joining = c; setTimeout(()=>{ if(joining===c && !S){ joining=''; netErr='Стол '+c.toUpperCase()+' не найден. Проверьте код: хозяин стола должен быть в игре.'; nr?.leave?.().catch(()=>{}); nr=null; render(); } }, 7000); }
+  if(!n){ joining = c; setTimeout(()=>{ if(joining===c && !S){ joining=''; netErr='Стол '+c.toUpperCase()+' не найден. Проверьте код: хозяин стола должен быть в игре.'; nr?.leave?.().catch(()=>{}); nr=null; render(); } }, 15000); }
   try{ nr = await room.join('bura-'+code); }catch(e){ S=null; netErr='Нет связи с сервером игры. Проверьте интернет и попробуйте ещё раз.'; nr=null; render(); return; }
   nr.presence({pid:me.pid, name:me.name}).catch(()=>{});
   nr.on('state', m => {
@@ -396,11 +395,11 @@ async function enter(c, n){
 function leave(){ nr?.leave?.().catch(()=>{}); nr=null; S=null; code=''; ls.set('bura-last',null); render(); }
 function takeOver(){ if(!S) return; const n=structuredClone(S); n.host=me.pid; n.v=S.v+1; setState(n); broadcast(); }
 setInterval(()=>{ if(isHost()) broadcast(); }, 4000);
+let bannerShown = false;
 setInterval(()=>{
   if(S && !isHost()){
-    const was = !!hostBanner();
     if(online.has(S.host)) hostGoneSince=0; else if(!hostGoneSince) hostGoneSince=Date.now();
-    if(was !== !!hostBanner()) render();
+    const now = !!hostBanner(); if(now !== bannerShown){ bannerShown = now; render(); }
   }
 }, 1000);
 
@@ -639,116 +638,114 @@ function overlay(){
   return '';
 }
 
-/* ================= Связь между телефонами (PeerJS) =================
-   Кто первым заходит за стол, тот становится «узлом» стола: занимает id стола
-   на сервере PeerJS, остальные подключаются к нему, и он пересылает сообщения всем.
-   Если узел ушёл, оставшиеся по очереди пробуют занять его место. */
-function makePeerRoom(){
-  const opt = ls.get('bura-peer-server') || {};
-  return { join: name => joinPeer('burakozel-' + name, opt) };
+/* ================= Связь между телефонами =================
+   Телефоны общаются через общие MQTT-серверы (обычный интернет, порт веб-сокетов),
+   а не напрямую друг с другом — так работает в любой сети, в том числе в мобильной.
+   Подключаемся сразу к двум серверам: если один недоступен, игра идёт через другой.
+   Последнее состояние стола хранится на сервере, поэтому войти по коду можно сразу. */
+const BROKERS = ls.get('bura-mqtt') || ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+const NS = 'burakozel-v2/';
+function mqttConn(url, onMsg, onUp){
+  // Небольшой клиент MQTT 3.1.1 поверх WebSocket (QoS 0)
+  const te = new TextEncoder(), td = new TextDecoder();
+  let ws = null, up = false, alive = true, buf = new Uint8Array(0), ping = null, pid = 1, delay = 1000;
+  const subs = new Set();
+  const str = s => { const b = te.encode(s); return [b.length>>8, b.length&255, ...b]; };
+  const len = n => { const o=[]; do{ let d=n%128; n=Math.floor(n/128); if(n) d|=128; o.push(d); }while(n); return o; };
+  const pkt = (h, body) => new Uint8Array([h, ...len(body.length), ...body]);
+  const send = p => { if(ws && ws.readyState===1) try{ ws.send(p); }catch(e){} };
+  const sub = t => send(pkt(0x82, [pid>>8, pid++&255, ...str(t), 0]));
+  function open(){
+    if(!alive) return;
+    try{ ws = new WebSocket(url, 'mqtt'); }catch(e){ return retry(); }
+    ws.binaryType = 'arraybuffer'; buf = new Uint8Array(0);
+    const me = ws;
+    ws.onopen = () => {
+      const id = 'bk' + Math.random().toString(36).slice(2,12);
+      send(pkt(0x10, [...str('MQTT'), 4, 2, 0, 30, ...str(id)]));
+    };
+    ws.onmessage = e => {
+      if(me!==ws) return;
+      const d = new Uint8Array(e.data), b = new Uint8Array(buf.length + d.length); b.set(buf); b.set(d, buf.length); buf = b;
+      for(;;){
+        let i = 1, n = 0, m = 1, c;
+        do{ if(i>=buf.length) return; c = buf[i++]; n += (c&127)*m; m *= 128; }while(c&128);
+        if(buf.length < i+n) return;
+        const h = buf[0], body = buf.subarray(i, i+n); buf = buf.slice(i+n);
+        if((h>>4)===2){ // CONNACK
+          if(body[1]!==0){ ws.close(); return; }
+          up = true; delay = 1000; subs.forEach(sub);
+          clearInterval(ping); ping = setInterval(()=>send(new Uint8Array([0xC0,0])), 15000);
+          onUp(true);
+        } else if((h>>4)===3){ // PUBLISH
+          const tl = (body[0]<<8)|body[1], q = (h>>1)&3, st = 2+tl+(q?2:0);
+          const topic = td.decode(body.subarray(2, 2+tl));
+          let data = null; try{ data = JSON.parse(td.decode(body.subarray(st))); }catch(x){}
+          if(data) onMsg(topic, data);
+        }
+      }
+    };
+    ws.onclose = ws.onerror = () => { if(me!==ws) return; ws = null; clearInterval(ping); if(up){ up = false; onUp(false); } retry(); };
+  }
+  function retry(){ if(alive){ setTimeout(open, delay); delay = Math.min(delay*2, 8000); } }
+  open();
+  return {
+    up: () => up,
+    sub: t => { subs.add(t); if(up) sub(t); },
+    pub: (t, data, retain) => { if(up) send(pkt(0x30|(retain?1:0), [...str(t), ...te.encode(JSON.stringify(data))])); },
+    close: () => { alive = false; clearInterval(ping); try{ ws && ws.close(); }catch(e){} }
+  };
 }
-function joinPeer(id, opt){
+function makeRoom(){ return window.WebSocket ? { join: name => joinRoom(name) } : null; }
+function joinRoom(name){
   return new Promise((resolve, reject) => {
-    const L = {}, PL = [], CL = [];
-    let peer = null, isRelay = false, conns = new Map(), hostConn = null, myId = '', pres = {}, list = [], alive = true, conn = false, resolved = false;
-    const deliver = (topic, data, from) => (L[topic]||[]).forEach(f => f({topic, data, peer:from, by:null, isMe:from===myId, sameTab:from===myId, kind:'viewer', guest:false}));
-    const setConn = v => { if(conn!==v){ conn=v; CL.forEach(f=>f(v)); } };
-    const pushPeers = () => {
-      const peers = list.map(x => ({peer:x.peer, presence:x.presence||{}, by:null, isMe:x.peer===myId, sameTab:x.peer===myId, kind:'viewer', guest:false, updatedAt:Date.now()}));
-      PL.forEach(f => f({peers, joined:peers, left:[], updated:[]}));
+    const base = NS + name, myId = 'c' + Math.random().toString(36).slice(2,10);
+    const L = {}, PL = [], seen = new Set(), seenQ = [], peers = new Map();
+    let pres = {}, cnt = 0, alive = true, resolved = false;
+    const deliver = (topic, data, from) => (L[topic]||[]).forEach(f => f({topic, data, peer:from, isMe:from===myId, sameTab:from===myId}));
+    const peerList = () => [{peer:myId, presence:pres}, ...[...peers].map(([peer,x]) => ({peer, presence:x.p}))]
+      .map(x => ({...x, isMe:x.peer===myId, sameTab:x.peer===myId}));
+    const firePeers = joined => { const all = peerList(); PL.forEach(f => f({peers:all, joined:joined||[], left:[], updated:[]})); };
+    const onMsg = (topic, d) => {
+      if(!alive || !d.id || seen.has(d.id)) return;
+      seen.add(d.id); seenQ.push(d.id); if(seenQ.length>800) seen.delete(seenQ.shift());
+      if(d.from===myId) return;
+      if(d.k==='p'){
+        const old = peers.get(d.from), p = d.p||{};
+        peers.set(d.from, {p, t:Date.now()});
+        if(!old) firePeers([{peer:d.from, presence:p, sameTab:false}]);
+        else if(JSON.stringify(old.p)!==JSON.stringify(p)) firePeers();
+      } else if(d.k==='m') deliver(d.topic, d.data, d.from);
     };
-    const relayList = () => {
-      list = [{peer:myId, presence:pres}, ...[...conns.values()].map(c => ({peer:c.peer, presence:c.pres||{}}))];
-      pushPeers();
-      for(const c of conns.values()) if(c.open) c.send({k:'peers', list});
-    };
-    // Проверочные сигналы: без них обрыв связи замечается слишком поздно
-    let lastSeen = Date.now(), tryStart = 0;
+    const onUp = () => { if(conns.some(c=>c.up()) && !resolved){ resolved = true; clearTimeout(tm); sayHi(); resolve(api); } };
+    const conns = BROKERS.map(u => mqttConn(u, onMsg, onUp));
+    conns.forEach(c => { c.sub(base+'/s'); c.sub(base+'/m'); c.sub(base+'/p'); });
+    const pubAll = (t, d, r) => { d.id = myId + '-' + (cnt++); conns.forEach(c => c.pub(t, d, r)); };
+    const sayHi = () => pubAll(base+'/p', {k:'p', from:myId, p:pres});
+    const tm = setTimeout(() => { if(!resolved){ alive = false; conns.forEach(c=>c.close()); reject(new Error('timeout')); } }, 15000);
+    // Кто не подавал голос 10 секунд — считается вышедшим
     const hb = setInterval(() => {
       if(!alive){ clearInterval(hb); return; }
-      const now = Date.now();
-      if(isRelay){
-        for(const c of conns.values()){
-          if(now - (c.last||now) > 7000){ conns.delete(c.peer); try{ c.close(); }catch(e){} relayList(); }
-          else if(c.open) c.send({k:'ping'});
-        }
-      } else if(hostConn){
-        if(now - lastSeen > 6000) restart(200 + Math.random()*800);
-        else if(hostConn.open) hostConn.send({k:'ping'});
-      } else if(tryStart && now - tryStart > 8000){ tryStart = 0; restart(200 + Math.random()*800); }
-    }, 2000);
-    const done = () => { if(!resolved){ resolved = true; clearTimeout(tm); resolve(api); } };
-    const tm = setTimeout(() => { if(!resolved){ alive = false; try{ peer && peer.destroy(); }catch(e){} reject(new Error('timeout')); } }, 20000);
+      sayHi();
+      const now = Date.now(); let ch = false;
+      for(const [k,x] of peers) if(now - x.t > 10000){ peers.delete(k); ch = true; }
+      if(ch) firePeers();
+    }, 3000);
     const api = {
       emit: async (topic, data) => {
-        if(!alive) return;
-        const msg = {k:'m', topic, data, from:myId};
-        if(isRelay){ for(const c of conns.values()) if(c.open) c.send(msg); }
-        else if(hostConn && hostConn.open) hostConn.send(msg);
-        else return;
+        if(!alive || !conns.some(c=>c.up())) return;
+        // Состояние стола сервер запоминает, чтобы вошедший сразу его получил
+        if(topic==='state') pubAll(base+'/s', {k:'m', topic, data, from:myId}, true);
+        else pubAll(base+'/m', {k:'m', topic, data, from:myId});
         deliver(topic, data, myId);
       },
       on: (t, f) => { (L[t] = L[t] || []).push(f); return () => { L[t] = L[t].filter(x => x!==f); }; },
-      presence: async p => { pres = {...pres, ...p}; if(isRelay) relayList(); else if(hostConn && hostConn.open) hostConn.send({k:'p', p:pres}); },
+      presence: async p => { pres = {...pres, ...p}; sayHi(); firePeers(); },
       onPeers: f => { PL.push(f); return () => {}; },
-      peers: () => list,
-      connected: () => conn,
-      onConnection: f => { CL.push(f); return () => {}; },
-      leave: async () => { alive = false; clearInterval(hb); try{ peer && peer.destroy(); }catch(e){} }
+      peers: () => peerList(),
+      connected: () => conns.some(c=>c.up()),
+      leave: async () => { alive = false; clearInterval(hb); conns.forEach(c=>c.close()); }
     };
-    function restart(delay){
-      setConn(false);
-      list = [{peer:myId, presence:pres}]; pushPeers();
-      try{ peer && peer.destroy(); }catch(e){}
-      peer = null; hostConn = null; isRelay = false; conns = new Map();
-      if(alive) setTimeout(start, delay);
-    }
-    function fail(e){ if(!resolved){ alive = false; clearTimeout(tm); try{ peer && peer.destroy(); }catch(x){} reject(e); } else restart(2000 + Math.random()*2000); }
-    function start(){
-      if(!alive) return;
-      const p = new Peer(id, opt); peer = p;
-      p.on('open', () => {
-        isRelay = true; myId = p.id; setConn(true); relayList(); done();
-        p.on('connection', c => {
-          c.on('open', () => { c.last = Date.now(); conns.set(c.peer, c); relayList(); });
-          c.on('data', d => {
-            c.last = Date.now();
-            if(!d || typeof d!=='object') return;
-            if(d.k==='m'){ deliver(d.topic, d.data, c.peer); for(const o of conns.values()) if(o!==c && o.open) o.send({k:'m', topic:d.topic, data:d.data, from:c.peer}); }
-            else if(d.k==='p'){ c.pres = d.p; relayList(); }
-          });
-          c.on('close', () => { conns.delete(c.peer); relayList(); });
-        });
-      });
-      p.on('disconnected', () => { if(alive && isRelay) try{ p.reconnect(); }catch(e){} });
-      p.on('error', e => {
-        if(peer!==p) return;
-        if(e.type==='unavailable-id'){ try{ p.destroy(); }catch(x){} asClient(); }
-        else if(['network','server-error','socket-error','socket-closed','browser-incompatible'].includes(e.type)) fail(e);
-      });
-    }
-    function asClient(){
-      if(!alive) return;
-      const p = new Peer(opt); peer = p; tryStart = Date.now();
-      p.on('open', pid => {
-        myId = pid; isRelay = false;
-        const c = p.connect(id, {reliable:true});
-        c.on('open', () => { hostConn = c; tryStart = 0; lastSeen = Date.now(); setConn(true); c.send({k:'p', p:pres}); done(); });
-        c.on('data', d => {
-          lastSeen = Date.now();
-          if(!d || typeof d!=='object') return;
-          if(d.k==='m') deliver(d.topic, d.data, d.from);
-          else if(d.k==='peers' && Array.isArray(d.list)){ list = d.list; pushPeers(); }
-        });
-        c.on('close', () => { if(peer!==p) return; restart(300 + Math.random()*1500); });
-      });
-      p.on('error', e => {
-        if(peer!==p) return;
-        if(e.type==='peer-unavailable') restart(300 + Math.random()*1500);
-        else if(['network','server-error','socket-error','socket-closed','browser-incompatible'].includes(e.type)) fail(e);
-      });
-    }
-    start();
   });
 }
 
@@ -756,7 +753,7 @@ function joinPeer(id, opt){
 render();
 const last = ls.get('bura-last');
 (async () => {
-  room = window.Peer ? makePeerRoom() : null;
+  room = makeRoom();
   // Сами возвращаемся за стол, только если вышли недавно (меньше 20 минут назад)
   const lastT = ls.get('bura-last-t') || 0;
   if(room && last && me.name && Date.now()-lastT < 20*60000) enter(last); else render();
