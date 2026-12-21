@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Позы стикмана</title>
-<meta name="claude:search" content="Редактор поз стикмана: части тела двигаются пальцем или мышью, длина не меняется. Кнопка «Фиксация» сохраняет позу в пронумерованный ряд, сохранённые позы можно проиграть подряд в 12 кадров в секунду, как в аниме. Чернильный стикман на фоне закатного солнца и ворот тории. Pose editor, stick figure animator, keyframe tool.">
+<meta name="claude:search" content="Редактор поз стикмана: части тела двигаются пальцем или мышью, длина не меняется. Кнопка «Фиксация» сохраняет позу в пронумерованный ряд. Движения и позы можно подписать словами, а позы проиграть подряд в 12 кадров в секунду, как в аниме. Чернильный стикман на фоне закатного солнца и ворот тории. Pose editor, stick figure animator, keyframe tool.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -27,32 +27,38 @@ header button{pointer-events:auto;width:46px;height:46px;flex:none;border-radius
 svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;display:block}
 header svg{width:24px;height:24px;stroke-width:2.4}
 footer{padding:12px var(--r) max(14px,env(safe-area-inset-bottom,0px)) var(--l)}
-#row{display:flex;gap:10px;overflow-x:auto;padding:4px 4px 12px;min-height:112px;touch-action:pan-x}
+.ln{display:flex;gap:8px}.ln button{width:46px;height:46px;flex:none;background:var(--ink);border-radius:4px;display:grid;place-items:center}.ln svg{width:24px;height:24px;stroke-width:2.6}
+input{flex:1;height:46px;border:0;border-radius:4px;padding:0 14px;background:var(--paper);color:var(--ink);font:800 16px/1 "M PLUS 1p",system-ui,sans-serif;-webkit-user-select:text;user-select:text}
+input::placeholder{color:#7d5566;opacity:1;font-weight:500}input:disabled{background:#4a2650}input:disabled::placeholder{color:#d9bccb}input:focus-visible{outline:3px solid var(--aqua);outline-offset:1px}
+#row{display:flex;gap:10px;overflow-x:auto;padding:10px 4px;min-height:106px;touch-action:pan-x}
 #row p{margin:auto 0;opacity:.85}
 .p{flex:none;width:80px;position:relative}
-.p>button:first-child{display:block;width:80px;height:94px;background:#ffb07c;color:var(--ink);padding:0;text-align:center;font-weight:800;font-size:14px;line-height:1}
-.p svg{width:80px;height:74px;stroke-width:6}
+.p>button:first-child{display:block;width:80px;height:84px;background:#ffb07c;color:var(--ink);padding:0;text-align:center;font-weight:800;font-size:14px;line-height:1}
+.p svg{width:80px;height:64px;stroke-width:6}
 .p.on>button:first-child{background:var(--paper);box-shadow:0 0 0 3px var(--aqua)}
 .del{position:absolute;right:-2px;top:-2px;width:36px;height:36px;display:none;place-items:center}
 .p.on .del{display:grid}.del svg{width:24px;height:24px;padding:5px;background:var(--red);border-radius:50%;stroke-width:4;color:var(--paper)}
-#act{display:flex;gap:10px}
+#act{display:flex;gap:10px;margin-top:10px}
 #fix{flex:1;max-width:420px;background:var(--red);font:400 21px/1 "Dela Gothic One",sans-serif;min-height:58px;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%)}
 #fix:hover{background:#ee3854}
-#play,#copy{background:var(--ink);font-weight:800;padding:8px 16px;min-height:58px;border-radius:4px}
+#mine{background:var(--aqua);color:var(--ink)}#play,#copy{background:var(--ink)}#play,#copy,#mine{font-weight:800;padding:8px 16px;min-height:58px;border-radius:4px}
 [hidden]{display:none!important}
-@media(max-height:460px){#row{min-height:0;padding-bottom:8px}.p>button:first-child{height:62px}.p svg:not(.x){height:44px}footer{padding-top:6px;padding-bottom:8px;display:flex;gap:14px;align-items:center}#row{flex:1}#act{flex:none}#fix{padding:0 28px}}
+@media(max-width:480px){#act{flex-wrap:wrap}#fix{flex-basis:150px}#play,#copy,#mine{padding:8px 12px}}
+@media(max-height:460px){body{flex-direction:row}footer{width:min(350px,46vw);padding:10px var(--r) 10px 10px;overflow:auto}#act{flex-wrap:wrap}#fix{flex-basis:100%;min-height:48px}#play,#copy,#mine{min-height:44px;flex:1}#say{font-size:14px}}
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="c" aria-label="Стикман, части тела которого можно двигать"></canvas>
-  <header><div><h1>Позы стикмана</h1><p id="say" role="status">Тяни за кружки. За бирюзовый кружок двигается всё тело.</p></div>
+  <header><div><h1 id="ttl">Движение 1</h1><p id="say" role="status">Тяни за кружки. За бирюзовый кружок двигается всё тело.</p></div>
     <button id="undo" aria-label="Отменить" title="Отменить"><svg viewBox="0 0 24 24"><path d="M9 5L4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/></svg></button>
     <button id="reset" aria-label="Обычная стойка" title="Обычная стойка"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.500" r="2.500"/><path d="M12 7v8M12 9l-5 5M12 9l5 5M12 15l-4 7M12 15l4 7"/></svg></button>
   </header>
 </div>
 <footer>
+  <div class="ln"><button id="prev" aria-label="Предыдущее движение"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><input id="mname" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="Что это за движение"><button id="next" aria-label="Следующее движение"><svg viewBox="0 0 24 24"><path id="nx"/></svg></button></div>
   <div id="row"></div>
-  <div id="act"><button id="fix">Фиксация</button><button id="play" disabled>Проиграть</button><button id="copy" hidden>Скопировать позы</button></div>
+  <div class="ln"><input id="pname" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="Что это за поза"></div>
+  <div id="act"><button id="fix">Фиксация</button><button id="play" disabled>Проиграть</button><button id="mine" hidden>Вариант Claude</button><button id="copy" hidden>Скопировать позы</button></div>
 </footer>
 <script>
 {
@@ -74,7 +80,7 @@ function joints(p){
 const low=p=>{const J=joints(p);let m=-1e9;for(const k in J)m=Math.max(m,J[k][1]+(k==='head'?11:0));return m};
 const wrap=a=>((a+180)%360+360)%360-180;
 
-let pose=clean(store.get('poses.draft')||BASE),air=low(pose)<-7,undo=[],list=[],sel=null,drag=null,playing=null,settle=0;
+let pose=clean(store.get('poses.draft')||BASE),air=low(pose)<-7,undo=[],list=[],sel=null,drag=null,playing=null,settle=0,cam=0;
 settleNow();
 function settleNow(){pose.y-=low(pose)*(air&&low(pose)<0?0:1)}
 
@@ -96,11 +102,14 @@ function scene(c){
 }
 const LB=[['sh','elbowB','handB'],['hip','kneeB','footB']],LF=[['hip','kneeF','footF'],['sh','elbowF','handF']];
 function draw(){
-  if(!W)return;const p=playing?playing.pose:pose,J=joints(p),X=k=>CX+J[k][0]*S,Y=k=>GY+J[k][1]*S;
+  if(!W)return;const p=playing?playing.pose:pose,J=joints(p);
+  if(!drag){const m=Math.max(10,W/2/S-78);if(playing)cam=playing.cam??cam;cam=Math.max(p.x-m,Math.min(p.x+m,cam));if(!playing&&Math.abs(p.x)<m)cam=0}
+  const X=k=>CX+(J[k][0]-cam)*S,Y=k=>GY+J[k][1]*S;
   g.setTransform(1,0,0,1,0,0);g.drawImage(bg,0,0);g.setTransform(dpr,0,0,dpr,0,0);g.lineCap=g.lineJoin='round';
   const hr=10.5*S,lines=(ls,w,c)=>{g.lineWidth=w*S;g.strokeStyle=c;g.beginPath();for(const l of ls)l.forEach((k,i)=>i?g.lineTo(X(k),Y(k)):g.moveTo(X(k),Y(k)));g.stroke()};
   const spine=[['hip','chest','neck','head']];
-  g.fillStyle='#0004';g.beginPath();g.ellipse(CX+p.x*S,GY+4,24*S,3*S,0,0,TAU);g.fill();
+  g.fillStyle='#ff9a6b66';for(let i=Math.floor((cam-W/2/S)/40);i*40<cam+W/2/S;i++)g.fillRect(CX+(i*40-cam)*S,GY+10+Math.abs(i*7%3)*8,S*16,2);
+  g.fillStyle='#0004';g.beginPath();g.ellipse(CX+(p.x-cam)*S,GY+4,24*S,3*S,0,0,TAU);g.fill();
   lines(LB,9.6,PAPER);lines(LB,7.4,FAR);
   lines([...spine,...LF],9.6,PAPER);g.fillStyle=PAPER;g.beginPath();g.arc(X('head'),Y('head'),hr+1.1*S,0,TAU);g.fill();
   /* голова с волосами повторяет героя игры: по глазу видно, куда он смотрит */
@@ -115,7 +124,7 @@ function draw(){
   }
 }
 /* ---------- Перетаскивание ---------- */
-const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left-CX)/S,(e.clientY-r.top-GY)/S]};
+const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left-CX)/S+cam,(e.clientY-r.top-GY)/S]};
 cv.addEventListener('pointerdown',e=>{
   if(playing){stop();return}if(drag)return;
   const m=at(e),J=joints(pose);let k=null,best=(e.pointerType==='mouse'?24:42)/S;
@@ -126,7 +135,7 @@ cv.addEventListener('pointerdown',e=>{
 cv.addEventListener('pointermove',e=>{
   if(!drag||e.pointerId!==drag.id)return;const m=at(e),k=drag.k,tx=drag.j[0]+m[0]-drag.m[0],ty=drag.j[1]+m[1]-drag.m[1];
   if(Math.hypot(m[0]-drag.m[0],m[1]-drag.m[1])>1)drag.moved=true;if(!drag.moved)return;
-  if(k==='hip'){pose.x=Math.max(-W/2/S,Math.min(W/2/S,tx));pose.y=Math.max(-GY/S+20,ty);const l=low(pose);if(l>0)pose.y-=l}
+  if(k==='hip'){pose.x=Math.max(cam-W/2/S+12,Math.min(cam+W/2/S-12,tx));pose.y=Math.max(-GY/S+20,ty);const l=low(pose);if(l>0)pose.y-=l}
   else{const o=joints(pose)[B[k][0]],dx=tx-o[0],dy=ty-o[1];if(Math.hypot(dx,dy)>3){const a=Math.atan2(dx,dy)/D,d=wrap(a-pose[k]);pose[k]=wrap(pose[k]+d);for(const n of KIDS[k]||[])pose[n]=wrap(pose[n]+d)}}
   draw();
 });
@@ -144,65 +153,97 @@ function land(){
 function load(p){cancelAnimationFrame(settle);pose=clean(p);air=low(pose)<-7;settleNow();store.set('poses.draft',pose);draw();ui()}
 /* ---------- Список поз ---------- */
 const say=s=>{$('say').textContent=s};
+const norm=p=>({id:String(p.id),n:Math.round(Number(p.n))||0,move:String(p.move||'m1'),note:String(p.note??''),at:p.at,air:!!p.air,pose:clean(p.pose),saved:!!p.saved});
 const saveLocal=()=>store.set('poses.list',list);
-const nextN=()=>list.reduce((m,p)=>Math.max(m,p.n),0)+1;
+const nextN=(m=mv)=>list.reduce((a,p)=>p.move===m?Math.max(a,p.n):a,0)+1;
+/* Движения: у каждого имя и свой ряд поз. Позы без движения относятся к первому, m1. */
+let mv=store.get('poses.move')||'m1',moves=[],variants={};
+const cur=()=>list.filter(p=>p.move===mv).sort((a,b)=>a.n-b.n);
+const move=()=>moves.find(m=>m.id===mv);
+function fixMoves(){for(const id of['m1',...list.map(p=>p.move)])if(!moves.some(m=>m.id===id))moves.push({id,n:id==='m1'?1:moves.reduce((a,m)=>Math.max(a,m.n),0)+1,name:'',saved:false});moves.sort((a,b)=>a.n-b.n);if(!move())mv='m1';store.set('poses.moves',moves);store.set('poses.move',mv)}
+function heads(){
+  const m=move(),i=moves.indexOf(m),last=i===moves.length-1,p=list.find(q=>q.id===sel),put=(e,v)=>{if(document.activeElement!==e||e.dataset.of!==e.dataset.is)e.value=v;e.dataset.is=e.dataset.of};
+  $('ttl').textContent='Движение '+m.n;$('prev').disabled=!i;$('nx').setAttribute('d',last?'M12 5v14M5 12h14':'M9 5l7 7-7 7');$('next').setAttribute('aria-label',last?'Новое движение':'Следующее движение');$('next').disabled=last&&!cur().length&&!m.name;
+  $('mname').dataset.of=m.id;put($('mname'),m.name);$('mname').placeholder='Что это за движение?';
+  $('pname').dataset.of=p?p.id:'';$('pname').disabled=!p;put($('pname'),p?p.note:'');$('pname').placeholder=p?`Что за поза ${p.n}?`:'Нажми на позу, чтобы подписать';
+}
+function go(id){if(playing)stop();flush();mv=id;sel=null;store.set('poses.move',mv);const c=cur();if(c.length)load(c[0].pose);rows();ui();say(move().name||'Поставь позы и напиши, что это за движение.')}
+$('prev').onclick=()=>{const i=moves.indexOf(move());if(i>0)go(moves[i-1].id)};
+$('next').onclick=()=>{const i=moves.indexOf(move());if(i<moves.length-1){go(moves[i+1].id);return}const m={id:'m'+Date.now().toString(36),n:move().n+1,name:'',saved:false};moves.push(m);store.set('poses.moves',moves);go(m.id);load(BASE)};
 function thumb(p){
   const J=joints(p),v=Object.values(J),x=v.map(a=>a[0]),y=v.map(a=>a[1]),cx=(Math.min(...x)+Math.max(...x))/2,cy=(Math.min(...y)+Math.max(...y))/2,h=Math.max(100,Math.max(...y)-Math.min(...y)+34,Math.max(...x)-Math.min(...x)+34);
   const f=n=>(+n).toFixed(1),l=(ks,c)=>`<path stroke="${c}" d="M${ks.map(k=>f(J[k][0])+' '+f(J[k][1])).join('L')}"/>`;
   return`<svg viewBox="${f(cx-h/2)} ${f(cy-h/2)} ${f(h)} ${f(h)}" aria-hidden="true">${LB.map(k=>l(k,'#a8485f')).join('')}${[...LF,['hip','chest','neck','head']].map(k=>l(k,INK)).join('')}<circle cx="${f(J.head[0])}" cy="${f(J.head[1])}" r="10.500" fill="${INK}" stroke="none"/></svg>`;
 }
 function rows(){
-  list.sort((a,b)=>a.n-b.n);
-  $('row').innerHTML=list.length?list.map((p,i)=>`<div class="p${p.id===sel?' on':''}"><button data-i="${i}" aria-label="Открыть позу ${+p.n}">${thumb(p.pose)}Поза ${+p.n}</button><button class="del" data-d="${i}" aria-label="Удалить позу ${+p.n}"><svg class="x" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>`).join(''):'<p>Здесь появятся зафиксированные позы.</p>';
+  heads();const c=cur();
+  $('row').innerHTML=c.length?c.map((p,i)=>`<div class="p${p.id===sel?' on':''}"><button data-i="${i}" aria-label="Открыть позу ${+p.n}">${thumb(p.pose)}Поза ${+p.n}</button><button class="del" data-d="${i}" aria-label="Удалить позу ${+p.n}"><svg class="x" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>`).join(''):'<p>Здесь появятся зафиксированные позы.</p>';
 }
 function pick(id){if(sel!==id){sel=id;rows()}}
-function ui(){$('undo').disabled=!undo.length;$('play').disabled=list.length<2&&!playing;$('play').textContent=playing?'Стоп':'Проиграть';$('copy').hidden=!(offline&&list.length)}
+function ui(){$('undo').disabled=!undo.length;heads();$('play').disabled=cur().length<2&&!playing;$('play').textContent=playing?'Стоп':'Проиграть';$('copy').hidden=!(offline&&list.length);$('mine').hidden=!variants[mv]}
 $('row').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;if(playing)stop();
-  if(b.dataset.d){const p=list[+b.dataset.d];list=list.filter(q=>q!==p);sel=null;saveLocal();rows();ui();say(`Поза ${p.n} удалена.`);if(p.saved&&col)col.doc(p.id).delete().catch(()=>{list.push(p);saveLocal();rows();ui();say(`Не получилось удалить позу ${p.n}. Попробуй ещё раз.`)});return}
-  const p=list[+b.dataset.i];undo.push(copy(pose));load(p.pose);pick(p.id);
+  if(b.dataset.d){const p=cur()[+b.dataset.d];list=list.filter(q=>q!==p);sel=null;saveLocal();rows();ui();say(`Поза ${p.n} удалена.`);if(p.saved&&col)col.doc(p.id).delete().catch(()=>{list.push(p);saveLocal();rows();ui();say(`Не получилось удалить позу ${p.n}. Попробуй ещё раз.`)});return}
+  const p=cur()[+b.dataset.i];undo.push(copy(pose));load(p.pose);pick(p.id);
 });
 $('fix').onclick=()=>{
   if(playing)stop();if(drag)return;cancelAnimationFrame(settle);settleNow();
   const r={};for(const k in pose)r[k]=Math.round(pose[k]*10)/10;
-  const p={id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),n:nextN(),pose:r,air,saved:false};
+  const p={id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),n:nextN(),move:mv,note:'',pose:r,air,saved:false};
   list.push(p);sel=p.id;saveLocal();rows();ui();draw();$('row').scrollLeft=1e6;
   if(offline)say(`Поза ${p.n} зафиксирована на этом устройстве. Скопируй позы и вставь в чат.`);else{say(`Сохраняю позу ${p.n}…`);push(p)}
 };
 $('undo').onclick=()=>{if(playing)stop();if(undo.length){load(undo.pop());pick(null);ui()}};
 $('reset').onclick=()=>{if(playing)stop();undo.push(copy(pose));load(BASE);pick(null)};
-$('copy').onclick=()=>{const t='Позы стикмана: '+JSON.stringify(list.map(({n,air,pose})=>({n,air,...pose})));navigator.clipboard.writeText(t).then(()=>say('Скопировано. Вставь это в чат.'),()=>say('Браузер не дал скопировать.'))};
+$('copy').onclick=()=>{const t='Позы стикмана: '+JSON.stringify(list.map(({n,move:m,note,air,pose})=>({n,move:moves.find(q=>q.id===m)?.n,name:moves.find(q=>q.id===m)?.name,note,air,...pose})));navigator.clipboard.writeText(t).then(()=>say('Скопировано. Вставь это в чат.'),()=>say('Браузер не дал скопировать.'))};
 /* ---------- Проигрывание: ровно 12 кадров в секунду, рывками, как в аниме ---------- */
 const mix=(a,b,t)=>{const o={};for(const k in a)o[k]=k==='x'||k==='y'?a[k]+(b[k]-a[k])*t:a[k]+wrap(b[k]-a[k])*t;return o};
 function stop(){clearInterval(playing?.t);playing=null;draw();ui()}
 $('play').onclick=()=>{
   if(playing){stop();return}
-  const f=[];list.forEach((p,i)=>{const b=list[(i+1)%list.length];f.push(p.pose,p.pose,p.pose);if(i<list.length-1)f.push(mix(p.pose,b.pose,.3),mix(p.pose,b.pose,.8));else f.push(p.pose,p.pose,p.pose)});
-  let i=0;playing={pose:f[0],t:setInterval(()=>{i=(i+1)%f.length;playing.pose=f[i];draw()},1000/12)};say('12 кадров в секунду, как в аниме.');draw();ui();
+  const list=cur(),f=[];list.forEach((p,i)=>{const b=list[(i+1)%list.length];f.push(p.pose,p.pose,p.pose);if(i<list.length-1)f.push(mix(p.pose,b.pose,.3),mix(p.pose,b.pose,.8));else f.push(p.pose,p.pose,p.pose)});
+  run(f,'12 кадров в секунду, как в аниме.');
 };
+function run(f,s){const x=f.map(p=>p.x);let i=0;playing={pose:f[0],cam:(Math.min(...x)+Math.max(...x))/2,t:setInterval(()=>{i=(i+1)%f.length;playing.pose=f[i];draw()},1000/12)};say(s);draw();ui()}
+/* Вариант Claude: готовые кадры, каждый держится hold двенадцатых долей секунды */
+$('mine').onclick=()=>{if(playing)stop();const v=variants[mv],f=[];for(const k of v.frames)for(let i=0;i<k.hold;i++)f.push(k.pose);run(f,v.note||'Вариант Claude.')};
 /* ---------- Общее хранилище страницы ---------- */
-let col=null,offline=false;const busy=new Set();
-async function push(p){
-  if(!col||p.saved||busy.has(p.id))return;busy.add(p.id);
-  try{await col.doc(p.id).set({n:p.n,air:p.air,pose:p.pose,at:new Date().toISOString()});p.saved=true;saveLocal();say(`Поза ${p.n} зафиксирована. Напиши в чате, что это за поза и для чего.`)}
-  catch{goOffline(`Поза ${p.n} пока только на этом устройстве. Скопируй позы и вставь в чат.`)}
-  busy.delete(p.id);
+let col=null,mcol=null,offline=false;const busy=new Set(),timers={};
+/* Одна запись на документ за раз; если пока писали, текст изменился, пишем ещё раз */
+async function push(p,quiet){
+  if(!col||p.saved||busy.has(p.id))return;busy.add(p.id);p.saved=true;const isMove=!p.pose;
+  try{await(isMove?mcol.doc(p.id).set({n:p.n,name:p.name}):col.doc(p.id).set({n:p.n,move:p.move,note:p.note,air:p.air,pose:p.pose,at:p.at||(p.at=new Date().toISOString())}));
+    if(p.saved)say(quiet?'Подпись сохранена.':`Поза ${p.n} зафиксирована. Подпиши её ниже или ставь следующую.`)}
+  catch{p.saved=false;busy.delete(p.id);goOffline('Не удалось сохранить в общее хранилище, запись пока на этом устройстве. Скопируй позы и вставь в чат.');return}
+  busy.delete(p.id);saveLocal();store.set('poses.moves',moves);if(!p.saved)push(p,quiet);
 }
+function typed(el,find,key){el.addEventListener('input',()=>{
+  const p=find(el.dataset.of);if(!p)return;p[key]=el.value;p.saved=false;saveLocal();store.set('poses.moves',moves);$('next').disabled=moves.at(-1)===move()&&!cur().length&&!move().name;
+  clearTimeout(timers[p.id]?.t);const go=()=>{delete timers[p.id];if(offline&&!col)say('Подпись записана на этом устройстве.');else push(p,true)};timers[p.id]={t:setTimeout(go,700),go};
+});el.addEventListener('blur',flush);el.addEventListener('keydown',e=>{if(e.key==='Enter')el.blur()})}
+function flush(){for(const k in timers){clearTimeout(timers[k].t);timers[k].go()}}
+typed($('mname'),id=>moves.find(m=>m.id===id),'name');typed($('pname'),id=>list.find(p=>p.id===id),'note');
+addEventListener('pagehide',flush);
 function goOffline(s){offline=true;if(s)say(s);ui()}
 async function connect(){
   const T=setTimeout(()=>goOffline(list.length?'Общее хранилище не отвечает. Позы лежат на этом устройстве.':''),10000);
   const db=await window.claude?.use?.('db').catch(()=>null);
   if(!db){clearTimeout(T);goOffline('');return}
-  col=db.collection('poses');
+  col=db.collection('poses');mcol=db.collection('moves');
+  mcol.onSnapshot(s=>{if(s.metadata?.fromCache)return;for(const d of s.docs){const v=d.data(),m=moves.find(q=>q.id===d.id),name=String(v.name??''),n=Math.round(Number(v.n))||1;if(!m)moves.push({id:d.id,n,name,saved:true});else if(m.saved&&!busy.has(m.id))Object.assign(m,{n,name})}
+    fixMoves();rows();ui();moves.forEach(m=>{if(!m.saved&&m.name&&!timers[m.id])push(m,true)})},()=>{});
+  db.collection('variants').onSnapshot(s=>{variants={};for(const d of s.docs){const v=d.data(),f=(Array.isArray(v.frames)?v.frames:[]).map(k=>({hold:Math.max(1,Math.min(24,Math.round(Number(k.hold))||1)),pose:clean(k.pose)}));if(f.length)variants[d.id]={frames:f,note:String(v.note??'')}}ui()},()=>{});
   col.onSnapshot(s=>{
     if(s.metadata?.fromCache)return;clearTimeout(T);offline=false;
-    const got=s.docs.map(d=>{const v=d.data();return{id:d.id,n:Math.round(Number(v.n))||0,air:!!v.air,pose:clean(v.pose),saved:true}}),ids=new Set(got.map(p=>p.id));
-    const mine=list.filter(p=>!ids.has(p.id)&&(!p.saved||busy.has(p.id)));list=got;
-    for(const p of mine){if(list.some(q=>q.n===p.n))p.n=nextN();list.push(p)}
-    if(sel&&!list.some(p=>p.id===sel))sel=null;saveLocal();rows();ui();mine.forEach(push);
+    const got=s.docs.map(d=>{const v=d.data();return norm({...v,id:d.id,saved:true})}),ids=new Set(got.map(p=>p.id));
+    const keep=new Map(list.filter(p=>!p.saved||busy.has(p.id)).map(p=>[p.id,p]));/* свои несохранённые правки важнее */
+    const mine=[...keep.values()].filter(p=>!ids.has(p.id));list=got.map(p=>keep.get(p.id)||p);
+    for(const p of mine){if(list.some(q=>q.n===p.n&&q.move===p.move)){p.n=nextN(p.move);p.saved=false}list.push(p)}fixMoves();
+    if(sel&&!list.some(p=>p.id===sel))sel=null;saveLocal();rows();ui();for(const p of keep.values())if(!timers[p.id])push(p,ids.has(p.id));
   },()=>{clearTimeout(T);goOffline('Нет связи с общим хранилищем. Позы лежат на этом устройстве.')});
 }
-list=(Array.isArray(store.get('poses.list'))?store.get('poses.list'):[]).filter(p=>p&&p.id).map(p=>({id:String(p.id),n:Math.round(Number(p.n))||0,air:!!p.air,pose:clean(p.pose),saved:!!p.saved}));
+list=(Array.isArray(store.get('poses.list'))?store.get('poses.list'):[]).filter(p=>p&&p.id).map(norm);
+moves=(Array.isArray(store.get('poses.moves'))?store.get('poses.moves'):[]).filter(m=>m&&m.id).map(m=>({id:String(m.id),n:Math.round(Number(m.n))||1,name:String(m.name??''),saved:!!m.saved}));fixMoves();
 rows();ui();new ResizeObserver(size).observe(cv);size();connect();
 }
 </script>
