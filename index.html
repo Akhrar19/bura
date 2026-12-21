@@ -261,13 +261,20 @@ function apply(S, a){
       if(a.name && S.names[a.pid]!==a.name){ S.names[a.pid]=String(a.name).slice(0,16); return true; }
       return false;
     case 'sit':
-      if(S.phase!=='lobby' || S.seats[a.i]!==null || a.i<0 || a.i>=S.n) return false;
+      if(S.phase!=='lobby') return false;
+      if(S.n>=5){ // на 5–6 игроков место выпадает случайно
+        if(seat>=0) return false;
+        const fr = S.seats.map((p,i)=>p===null?i:-1).filter(i=>i>=0); if(!fr.length) return false;
+        a.i = fr[Math.floor(Math.random()*fr.length)];
+      }
+      if(S.seats[a.i]!==null || a.i<0 || a.i>=S.n) return false;
       if(seat>=0) S.seats[seat]=null;
       S.seats[a.i]=a.pid; if(a.name) S.names[a.pid]=String(a.name).slice(0,16); return true;
     case 'stand':
       if(S.phase!=='lobby' || seat<0) return false; S.seats[seat]=null; return true;
     case 'start':
       if(!isHost || S.phase!=='lobby' || S.seats.includes(null)) return false;
+      if(S.n>=5){ S.seats = shuffle(S.seats); S.phase='pairs'; S.msg=''; return true; }
       beginParty(S); return true;
     case 'color': {
       if(S.phase!=='color' || seat<0 || !['black','red'].includes(a.c)) return false;
@@ -317,6 +324,7 @@ function apply(S, a){
 /* Ход времени, который двигает только хозяин стола */
 function advance(S){
   if(S.phase==='reveal'){ S.phase = 'play'; return true; }
+  if(S.phase==='pairs'){ beginParty(S); return true; }
   if(S.phase==='play' && S.trick && S.trick.done){ resolve(S); return true; }
   return false;
 }
@@ -350,7 +358,7 @@ let pendT = null;
 function schedule(){
   clearTimeout(timer);
   if(!isHost()) return;
-  const wait = S.phase==='reveal' ? 2500 : (S.trick && S.trick.done) ? 900 : 0;
+  const wait = S.phase==='reveal' ? 2500 : S.phase==='pairs' ? 6000 : (S.trick && S.trick.done) ? 900 : 0;
   if(wait){ const v=S.v; timer = setTimeout(()=>{ if(S.v!==v) return; const n=structuredClone(S); if(advance(n)){ n.v=S.v+1; setState(n); broadcast(); } }, wait); }
 }
 function valid(s){ return s && typeof s==='object' && Number.isInteger(s.v) && [2,3,4,5,6].includes(s.n) && Array.isArray(s.seats) && typeof s.host==='string'; }
@@ -406,6 +414,7 @@ let netErr = '', newN = 2;
 function render(){
   if(!S) return renderHome();
   if(S.phase==='lobby') return renderLobby();
+  if(S.phase==='pairs') return renderPairs();
   renderTable();
 }
 function renderHome(){
@@ -435,7 +444,7 @@ function renderHome(){
     <p>Колода: 7, 9, В, Д, К, 10, Т во всех мастях — 28 карт (втроём одна семёрка убирается — 27). Очки: Т 11, 10 — 10, К 4, Д 3, В 2. Всего 120. На руках по 4 карты. Козырь — открытая карта, под ней лежит одна закрытая. Её добирают самой последней: она открывается, и её масть становится козырем до конца игры (может остаться та же).</p>
     <p>Заходят 1–4 картами одной масти. Следующие по кругу либо бьют все карты (старшей той же масти или козырем) и перехватывают взятку, либо скидывают столько же карт рубашкой вверх. Взятку забирает последний, кто побил. Он добирает первым и ходит.</p>
     <p>Вне очереди можно зайти тремя тузами (если среди них есть козырный туз) или Бурой (4 козыря). Четыре туза на руках сразу заканчивают партию.</p>
-    <p>На 5–6 игроков в колоду добавляются шестёрки и восьмёрки (36 карт, очки те же), впятером одна шестёрка убирается. Впятером каждый сам за себя: 24+ без штрафа, 15–23 — 2, меньше 15 — 4. Вшестером три пары (напарник — напротив, через двоих), как втроём: 40+ без штрафа, 25–39 — 2, меньше 25 — 4.</p>
+    <p>На 5–6 игроков места (и напарники) выпадают случайно. В колоду добавляются шестёрки и восьмёрки (36 карт, очки те же), впятером одна шестёрка убирается. Впятером каждый сам за себя: 24+ без штрафа, 15–23 — 2, меньше 15 — 4. Вшестером три пары (напарник — напротив, через двоих), как втроём: 40+ без штрафа, 25–39 — 2, меньше 25 — 4.</p>
     <p>Вдвоём и вчетвером (пара — напротив): 60+ без штрафа, 40–59 — 2, меньше 40 — 4, без взяток — 6. Втроём: 40+ без штрафа, 25–39 — 2, меньше 25 — 4, без взяток — 6. Ничья — «яйцо»: штраф следующей игры удваивается. Набрал 12 штрафных — проиграл партию.</p>
   </details>`;
   const nmI = document.getElementById('nm');
@@ -455,8 +464,9 @@ function renderLobby(){
   const seats = S.seats.map((pid,i)=>{
     const [x,y] = pos[i];
     const st = `left:${x}%;top:${y}%`;
-    if(!pid) return `<button class="seat free" data-i="${i}" style="${st}">Сесть<small>${seatLabel(i)}</small></button>`;
-    return `<div class="seat taken ${pid===me.pid?'me':''} ${online.has(pid)||pid===me.pid?'':'off'}" style="${st}">${esc(S.names[pid]||'Игрок')}${pid===me.pid?' (вы)':''}<small>${seatLabel(i)}</small></div>`;
+    const lb = n>=5 ? '' : `<small>${seatLabel(i)}</small>`;
+    if(!pid) return n>=5 ? `<div class="seat free" style="${st}">Свободно</div>` : `<button class="seat free" data-i="${i}" style="${st}">Сесть${lb}</button>`;
+    return `<div class="seat taken ${pid===me.pid?'me':''} ${online.has(pid)||pid===me.pid?'':'off'}" style="${st}">${esc(S.names[pid]||'Игрок')}${pid===me.pid?' (вы)':''}${lb}</div>`;
   }).join('');
   const full = !S.seats.includes(null);
   app.innerHTML = `
@@ -465,15 +475,29 @@ function renderLobby(){
     <p class="muted">Код стола — скажите его друзьям</p>
     <div class="code">${esc(code.toUpperCase())}</div>
   </div>
-  <div class="table"><div class="felt">${n===4||n===6?'Напарник сидит напротив':'Выберите место'}</div>${seats}</div>
-  ${my<0 ? '<p style="text-align:center">Нажмите на свободное место, чтобы сесть.</p>' : ''}
+  <div class="table"><div class="felt">${n>=5?'Места'+(n===6?' и напарники':'')+' выпадут случайно при старте':n===4?'Напарник сидит напротив':'Выберите место'}</div>${seats}</div>
+  ${my<0 && n<5 ? '<p style="text-align:center">Нажмите на свободное место, чтобы сесть.</p>' : ''}
   <div class="acts">
+    ${my<0 && n>=5 && !full ? '<button id="sitr">Сесть за стол</button>' : ''}
     ${my>=0 ? '<button class="sec" id="stand">Встать</button>' : ''}
     ${isHost() ? `<button id="start" ${full?'':'disabled'}>${full?'Начать игру':'Ждём игроков…'}</button>` : `<p class="muted">${full?'Ждём, когда хозяин стола начнёт игру':'Ждём игроков…'}</p>`}
   </div>
   ${hostBanner()}`;
   app.querySelectorAll('.seat.free').forEach(b => b.onclick = () => act({t:'sit', i:+b.dataset.i, name:me.name}));
-  bind('exit', leave); bind('stand', ()=>act({t:'stand'})); bind('start', ()=>act({t:'start'})); bind('take', takeOver);
+  bind('exit', leave); bind('stand', ()=>act({t:'stand'})); bind('sitr', ()=>act({t:'sit', name:me.name})); bind('start', ()=>act({t:'start'})); bind('take', takeOver);
+}
+// Начало игры на 5–6: места разыграны, каждому крупно показываем напарника
+function renderPairs(){
+  const my = mySeat(), n = S.n, N = i => esc(nm(S,i));
+  let main;
+  if(my<0) main = `<div class="big">Места разыграны</div>`;
+  else if(n===6) main = `<p class="muted" style="margin:0;font-size:20px">Ваш напарник</p><div class="big" style="font-size:clamp(40px,13vw,64px)">${N(partnerOf(6,my))}</div><p class="muted" style="margin:0">Сидит напротив вас, через двоих</p>`;
+  else main = `<div class="big">Каждый сам за себя</div>`;
+  const order = n===6
+    ? [0,1,2].map(k=>`<p style="margin:4px 0;text-align:center">Пара ${'АБВ'[k]}: <b>${N(k)}</b> и <b>${N(k+3)}</b></p>`).join('')
+    : `<p style="text-align:center">Порядок за столом: <b>${S.seats.map((_,i)=>N(i)).join(' → ')}</b></p>`;
+  app.innerHTML = `<div class="full">${ovTop()}${main}<div class="panel" style="max-width:460px;width:100%">${order}</div><p class="muted">Раздаём карты…</p></div>`;
+  bind('ovexit', leave); bind('take', takeOver);
 }
 function bind(id,fn){ const e=document.getElementById(id); if(e) e.onclick=fn; }
 function hostBanner(){
