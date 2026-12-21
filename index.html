@@ -109,6 +109,8 @@ label{display:block;font-size:14px;color:var(--dim);margin:14px 0 6px}
 .seat.me{border-color:var(--gold)}
 .seat small{display:block;color:var(--gold);font-size:12px}
 /* Выбор цвета */
+.ovexit{position:absolute;top:max(12px,env(safe-area-inset-top));left:14px;min-height:44px}
+.away{background:#000a;border:1px solid var(--gold);border-radius:12px;padding:8px 12px;margin:0;text-align:center;max-width:420px}
 .full{position:fixed;inset:0;background:#05170fee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px;z-index:4}
 .pick{display:flex;gap:18px;justify-content:center;width:100%}
 .pick button{width:min(40vw,190px);aspect-ratio:5/7;border-radius:18px;padding:10px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:15px;line-height:1.25;border:4px solid #fff;position:relative}
@@ -325,7 +327,7 @@ const mySeat = () => S ? S.seats.indexOf(me.pid) : -1;
 
 function setState(n){
   S = n;
-  ls.set('bura-t-'+code, S);
+  ls.set('bura-t-'+code, S); ls.set('bura-last-t', Date.now());
   sel = sel.filter(c => mySeat()>=0 && S.hands && S.hands[mySeat()]?.includes(c));
   schedule(); render();
 }
@@ -540,8 +542,9 @@ function renderTable(){
   <div class="hand" id="hand">${handH}</div>
   ${bigBtn}
   </div>
-  ${hostBanner()}
+  ${S.phase==='play' ? hostBanner() : ''}
   ${overlay()}`;
+  bind('ovexit', leave);
   document.getElementById('hand').onclick = e => {
     const c = e.target.closest('.c'); if(!c) return;
     const v = c.dataset.c; sel = sel.includes(v) ? sel.filter(x=>x!==v) : [...sel, v]; render();
@@ -562,6 +565,13 @@ function play(){
 }
 function hasSpecial(hand){ return (hand.filter(c=>c[0]==='A').length>=3 && hand.includes('A'+S.tr)) || (hand.length===4 && hand.every(c=>su(c)===S.tr)); }
 
+// Верх полноэкранных окон: кнопка «Выйти», кто отсутствует, перехват стола
+function ovTop(){
+  const away = S.seats.filter(pid => pid && pid!==me.pid && !online.has(pid)).map(pid => S.names[pid]||'Игрок');
+  return `<button class="sec ovexit" id="ovexit">Выйти</button>`
+    + (away.length ? `<p class="away">Нет за столом: <b>${esc(away.join(', '))}</b>. Ждём, пока вернутся.</p>` : '')
+    + hostBanner();
+}
 function overlay(){
   const my = mySeat();
   if(S.phase==='color'){
@@ -571,12 +581,12 @@ function overlay(){
       const k=S.col.indexOf(col), dis = my<0 || k>=0 || S.col[mySide];
       return `<button class="${cls} ${k>=0?'taken':''}" data-col="${col}" ${dis?'disabled':''} aria-label="${col==='black'?'Чёрная':'Красная'}"><span>${sym}</span>${who(col)||(col==='black'?'Чёрная':'Красная')}</button>`;
     };
-    return `<div class="full"><div class="pick">${btn('black','bl','♠')}${btn('red','rd','♥')}</div>
+    return `<div class="full">${ovTop()}<div class="pick">${btn('black','bl','♠')}${btn('red','rd','♥')}</div>
       <div class="big">Выбирайте</div>
       <p class="muted" style="text-align:center">${S.n===4?'Цвет выбирается один на пару. ':''}Раздадим карты и откроем козырь: чей цвет у козыря, тот ходит первым.</p></div>`;
   }
   if(S.phase==='reveal'){
-    return `<div class="full"><p class="muted" style="margin:0">Козырь</p>${cardH(S.rev,'flip')}
+    return `<div class="full">${ovTop()}<p class="muted" style="margin:0">Козырь</p>${cardH(S.rev,'flip')}
       <div class="big">Козырь ${SUIT[S.rev[1]]} — ${isRed(S.rev)?'красный':'чёрный'}!</div>
       <p style="text-align:center">Первым ходит <b>${esc(nm(S,S.starter))}</b></p></div>`;
   }
@@ -585,7 +595,7 @@ function overlay(){
     const rows = r ? r.sp.map((p,k)=>`<tr><td>${esc(sideName(k))}</td><td>${p}</td><td>${r.pen[k]?'+'+r.pen[k]:'—'}</td><td><b>${S.pens[k]}</b></td></tr>`).join('') : '';
     const fin = S.phase==='final';
     const losers = fin && S.loser ? S.loser.map((l,k)=>l?sideName(k):null).filter(Boolean) : [];
-    return `<div class="full"><div class="card panel" style="max-width:460px;width:100%">
+    return `<div class="full">${ovTop()}<div class="card panel" style="max-width:460px;width:100%">
       <div class="big">${fin ? 'Партия!' : r && r.egg ? 'Яйцо!' : 'Игра окончена'}</div>
       <p style="text-align:center">${esc(S.msg)}</p>
       ${fin && losers.length ? `<p style="text-align:center">Проиграли: <b>${esc(losers.join(', '))}</b></p>` : ''}
@@ -716,7 +726,9 @@ render();
 const last = ls.get('bura-last');
 (async () => {
   room = window.Peer ? makePeerRoom() : null;
-  if(room && last && me.name) enter(last); else render();
+  // Сами возвращаемся за стол, только если вышли недавно (меньше 20 минут назад)
+  const lastT = ls.get('bura-last-t') || 0;
+  if(room && last && me.name && Date.now()-lastT < 20*60000) enter(last); else render();
 })();
 }
 </script>
