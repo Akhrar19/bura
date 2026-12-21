@@ -43,6 +43,7 @@ label{display:block;font-size:14px;color:var(--dim);margin:14px 0 6px}
 .c.sel{transform:translateY(-16px);box-shadow:0 0 0 3px var(--gold),0 10px 18px #0006}
 .c.dis{filter:brightness(.6)}
 /* Стол */
+.mic{min-height:44px;min-width:48px;padding:6px 10px;font-size:20px;flex:none}.mic.on{background:#1f9d55;color:#fff;border-color:#1f9d55}.mk{font-size:12px;margin-right:3px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
 .score{display:flex;gap:6px;flex-wrap:wrap}
 .score span{background:#0005;border-radius:999px;padding:4px 10px}
@@ -367,7 +368,7 @@ async function enter(c, n){
   if(!room){ render(); return; }
   if(!n){ joining = c; setTimeout(()=>{ if(joining===c && !S){ joining=''; netErr='Стол '+c.toUpperCase()+' не найден. Проверьте код: хозяин стола должен быть в игре.'; nr?.leave?.().catch(()=>{}); nr=null; render(); } }, 15000); }
   try{ nr = await room.join('bura-'+code); }catch(e){ S=null; netErr='Нет связи с сервером игры. Проверьте интернет и попробуйте ещё раз.'; nr=null; render(); return; }
-  nr.presence({pid:me.pid, name:me.name}).catch(()=>{});
+  nr.presence({pid:me.pid, name:me.name, mic:V.on?1:0}).catch(()=>{});
   nr.on('state', m => {
     const s = m.data; if(!valid(s)) return;
     if(!S || s.v>S.v){ joining=''; clearTimeout(pendT); setState(s); }
@@ -382,6 +383,8 @@ async function enter(c, n){
   });
   nr.onPeers(ch => {
     online = new Set(ch.peers.map(p=>p.presence && p.presence.pid).filter(Boolean));
+    micOn = new Set(ch.peers.filter(p=>p.presence && p.presence.mic).map(p=>p.presence.pid));
+    voiceJoin(); voiceSync();
     if(isHost() && ch.joined.some(p=>!p.sameTab)) broadcast();
     render();
   });
@@ -392,7 +395,7 @@ async function enter(c, n){
   if(isHost()) broadcast();
   render();
 }
-function leave(){ nr?.leave?.().catch(()=>{}); nr=null; S=null; code=''; ls.set('bura-last',null); render(); }
+function leave(){ voiceStop(); micOn = new Set(); nr?.leave?.().catch(()=>{}); nr=null; S=null; code=''; ls.set('bura-last',null); render(); }
 function takeOver(){ if(!S) return; const n=structuredClone(S); n.host=me.pid; n.v=S.v+1; setState(n); broadcast(); }
 setInterval(()=>{ if(isHost()) broadcast(); }, 4000);
 let bannerShown = false;
@@ -465,11 +468,11 @@ function renderLobby(){
     const st = `left:${x}%;top:${y}%`;
     const lb = n>=5 ? '' : `<small>${seatLabel(i)}</small>`;
     if(!pid) return n>=5 ? `<div class="seat free" style="${st}">Свободно</div>` : `<button class="seat free" data-i="${i}" style="${st}">Сесть${lb}</button>`;
-    return `<div class="seat taken ${pid===me.pid?'me':''} ${online.has(pid)||pid===me.pid?'':'off'}" style="${st}">${esc(S.names[pid]||'Игрок')}${pid===me.pid?' (вы)':''}${lb}</div>`;
+    return `<div class="seat taken ${pid===me.pid?'me':''} ${online.has(pid)||pid===me.pid?'':'off'}" style="${st}">${esc(S.names[pid]||'Игрок')}${pid===me.pid?' (вы)':''}${micMark(pid===me.pid&&V.on?pid:pid===me.pid?'':pid)}${lb}</div>`;
   }).join('');
   const full = !S.seats.includes(null);
   app.innerHTML = `
-  <div class="top"><button class="sec" id="exit">Выйти</button><span class="muted">Стол на ${n}</span></div>
+  <div class="top"><button class="sec" id="exit">Выйти</button><span class="muted">Стол на ${n}</span>${micBtn()}</div>
   <div style="text-align:center;margin-top:10px">
     <p class="muted">Код стола — скажите его друзьям</p>
     <div class="code">${esc(code.toUpperCase())}</div>
@@ -483,7 +486,7 @@ function renderLobby(){
   </div>
   ${hostBanner()}`;
   app.querySelectorAll('.seat.free').forEach(b => b.onclick = () => act({t:'sit', i:+b.dataset.i, name:me.name}));
-  bind('exit', leave); bind('stand', ()=>act({t:'stand'})); bind('sitr', ()=>act({t:'sit', name:me.name})); bind('start', ()=>act({t:'start'})); bind('take', takeOver);
+  bind('mic', toggleMic); bind('exit', leave); bind('stand', ()=>act({t:'stand'})); bind('sitr', ()=>act({t:'sit', name:me.name})); bind('start', ()=>act({t:'start'})); bind('take', takeOver);
 }
 // Начало игры на 5–6: места разыграны, каждому крупно показываем напарника
 function renderPairs(){
@@ -514,7 +517,7 @@ function renderTable(){
   const order = my>=0 ? Array.from({length:n-1},(_,k)=>(my+k+1)%n) : S.seats.map((_,i)=>i);
   const turnSeat = S.phase==='play' ? (S.trick ? (S.trick.done?-1:nextResp(S)) : S.turn) : -1;
   const opps = order.map(i=>`<div class="opp ${turnSeat===i?'turn':''} ${online.has(S.seats[i])?'':'off'}">
-      <div class="nm">${turnSeat===i?'<span class="dot"></span>':''}${esc(nm(S,i))}</div>
+      <div class="nm">${turnSeat===i?'<span class="dot"></span>':''}${micMark(S.seats[i])}${esc(nm(S,i))}</div>
       <div class="tag">${turnSeat===i ? (S.trick?'отвечает':'ходит') : my>=0 && i===partnerOf(n,my) ? 'напарник' : '&nbsp;'}</div>
       <div class="minis">${(S.hands?S.hands[i]:[]).map(()=>backH()).join('')}</div></div>`).join('');
   let mid = '';
@@ -563,11 +566,12 @@ function renderTable(){
   const handH = hand.map(c=>cardH(c, sel.includes(c)?'sel':'')).join('');
   app.innerHTML = `
   <div class="${myTurn?'me-turn':''}" style="display:contents">
-  <div class="top"><button class="sec" id="exit">Выйти</button><div class="score">${scores}</div></div>
+  <div class="top"><button class="sec" id="exit">Выйти</button><div class="score">${scores}</div>${micBtn()}</div>
   <div class="opps">${opps}</div>
   ${mid}
   ${showTr?`<div class="yt trb"><div class="trbox">${cardH(S.last)}<span>${S.newTr&&S.newTr.same?'Козырь остаётся':'Новый козырь'} ${SUIT[S.tr]}</span><p>Карта уходит к ${esc(S.newTr? (S.newTr.who===my?'вам':nm(S,S.newTr.who)) : '')}</p></div></div>`:''}
   ${showYT&&!showTr?'<div class="yt"><span>Ваш ход</span></div>':''}
+  ${V.blocked?'<div class="banner">Нажмите сюда, чтобы слышать голос друзей</div>':''}
   <div class="status">${status}</div>
   <div class="hand" id="hand">${handH}</div>
   ${bigBtn}
@@ -579,7 +583,7 @@ function renderTable(){
     const c = e.target.closest('.c'); if(!c) return;
     const v = c.dataset.c; sel = sel.includes(v) ? sel.filter(x=>x!==v) : [...sel, v]; render();
   };
-  bind('go', play);
+  bind('go', play); bind('mic', toggleMic);
   bind('exit', leave); bind('take', takeOver);
   app.querySelectorAll('[data-col]').forEach(b => b.onclick = () => act({t:'color', c:b.dataset.col}));
   bind('next', ()=>act({t:'next'})); bind('party', ()=>act({t:'party'})); bind('tolobby', ()=>act({t:'lobby'}));
@@ -748,6 +752,94 @@ function joinRoom(name){
     };
   });
 }
+
+/* ================= Голос =================
+   Живой голос идёт напрямую между телефонами (WebRTC через PeerJS).
+   Каждый за столом «слушает»; кто включил микрофон, звонит всем остальным.
+   В части мобильных сетей прямое соединение не проходит — тогда голос до этого игрока не дойдёт. */
+const V = { peer:null, code:'', stream:null, on:false, out:new Map(), inc:new Map(), els:new Map(), loading:null, fail:new Set(), blocked:false };
+let micOn = new Set();
+function loadPeerJs(){
+  if(window.Peer) return Promise.resolve();
+  if(!V.loading) V.loading = new Promise((ok, no) => { const s=document.createElement('script'); s.src='peerjs.min.js'; s.onload=ok; s.onerror=()=>{ V.loading=null; no(); }; document.head.appendChild(s); });
+  return V.loading;
+}
+const vId = pid => 'bkzv-' + V.code + '-' + pid;
+async function voiceJoin(){
+  if(!code || !window.RTCPeerConnection) return;
+  if((V.peer || V.joining) && V.code===code) return;
+  voiceStop(true);
+  V.code = code; V.joining = true;
+  try{ await loadPeerJs(); }catch(e){ V.joining = false; V.code = ''; return; }
+  V.joining = false;
+  if(V.code!==code) return;
+  const p = new Peer(vId(me.pid), ls.get('bura-peer-server') || {}); V.peer = p;
+  p.on('call', c => {
+    const from = c.peer.slice(vId('').length);
+    V.inc.get(from)?.close(); V.inc.set(from, c);
+    c.answer();
+    c.on('stream', st => playVoice(from, st));
+    c.on('close', () => { if(V.inc.get(from)===c){ V.inc.delete(from); dropVoice(from); } });
+  });
+  p.on('open', () => voiceSync());
+  p.on('disconnected', () => { if(V.peer===p) try{ p.reconnect(); }catch(e){} });
+  p.on('error', e => {
+    if(V.peer!==p) return;
+    if(e.type==='peer-unavailable'){ const m = String(e.message||'').match(/bkzv-[^-]+-(\S+)/); if(m){ V.out.delete(m[1]); } }
+    else if(e.type==='unavailable-id' || ['network','server-error','socket-error','socket-closed'].includes(e.type)){
+      try{ p.destroy(); }catch(x){} V.peer = null; setTimeout(()=>{ if(code===V.code){ V.code=''; voiceJoin(); } }, 4000);
+    }
+  });
+}
+function playVoice(from, st){
+  let a = V.els.get(from);
+  if(!a){ a = document.createElement('audio'); a.autoplay = true; a.setAttribute('playsinline',''); document.body.appendChild(a); V.els.set(from, a); }
+  a.srcObject = st;
+  a.play().then(()=>{ if(V.blocked){ V.blocked=false; render(); } }).catch(()=>{ if(!V.blocked){ V.blocked = true; render(); } });
+}
+function dropVoice(from){ const a = V.els.get(from); if(a){ a.srcObject = null; a.remove(); V.els.delete(from); } }
+// Телефон разрешает звук только после нажатия — при любом нажатии запускаем молчащие голоса
+document.addEventListener('click', () => { V.els.forEach(a => { if(a.paused) a.play().then(()=>{ if(V.blocked){ V.blocked=false; render(); } }).catch(()=>{}); }); }, true);
+// Звоним всем, кто за столом, пока микрофон включён
+function voiceSync(){
+  if(!V.peer || !V.peer.open || V.code!==code) return;
+  const others = S ? S.seats.filter(pid => pid && pid!==me.pid && online.has(pid)) : [];
+  for(const [pid, c] of V.out) if(!V.on || !others.includes(pid)){ c.close(); V.out.delete(pid); }
+  if(!V.on || !V.stream) return;
+  for(const pid of others){
+    if(V.out.has(pid)) continue;
+    const c = V.peer.call(vId(pid), V.stream); if(!c) continue;
+    c.t = Date.now(); V.out.set(pid, c);
+    c.on('close', () => { if(V.out.get(pid)===c) V.out.delete(pid); });
+  }
+}
+async function toggleMic(){
+  if(V.on){
+    V.on = false; V.stream?.getTracks().forEach(t=>t.stop()); V.stream = null;
+    voiceSync(); nr?.presence({mic:0}).catch(()=>{}); render(); return;
+  }
+  if(!navigator.mediaDevices?.getUserMedia){ alert('Этот браузер не даёт доступ к микрофону. Откройте игру в Safari или Chrome.'); return; }
+  try{ V.stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}, video:false}); }
+  catch(e){ alert('Нет доступа к микрофону. Разрешите микрофон для этого сайта в настройках браузера.'); return; }
+  V.on = true; await voiceJoin(); voiceSync(); nr?.presence({mic:1}).catch(()=>{}); render();
+}
+function voiceStop(keepMic){
+  V.out.forEach(c=>c.close()); V.inc.forEach(c=>c.close()); V.out.clear(); V.inc.clear();
+  V.els.forEach((_,k)=>dropVoice(k));
+  try{ V.peer && V.peer.destroy(); }catch(e){} V.peer = null; V.code = '';
+  if(!keepMic){ V.on = false; V.stream?.getTracks().forEach(t=>t.stop()); V.stream = null; }
+}
+// Повторяем звонки, которые не соединились (например, друг вошёл позже)
+setInterval(() => {
+  if(!V.peer) return;
+  for(const [pid, c] of V.out) if(!c.open && Date.now()-c.t > 12000){ c.close(); V.out.delete(pid); }
+  voiceSync();
+}, 4000);
+function micBtn(){
+  if(!window.RTCPeerConnection) return '';
+  return `<button class="sec mic ${V.on?'on':''}" id="mic" aria-label="Микрофон">${V.on?'🎤':'🔇'}</button>`;
+}
+const micMark = pid => micOn.has(pid) ? '<span class="mk">🎤</span>' : '';
 
 /* ================= Запуск ================= */
 render();
