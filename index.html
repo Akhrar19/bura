@@ -213,11 +213,11 @@ function drawFrom(S,w){
 function resolve(S){
   const t = S.trick, w = t.p[t.b].s;
   const sum = t.p.reduce((a,p)=>a+p.c.reduce((x,c)=>x+pt(c),0),0);
-  S.pts[w] += sum; S.tk[w] = true; S.lastT = {w, sum};
+  S.pts[w] += sum; S.tk[w] = true; S.lastT = {w};  // очки взятки не показываем до конца игры
   S.trick = null; S.turn = w;
   S.newTr = null;
   drawFrom(S,w);
-  S.msg = nm(S,w)+' забирает взятку: +'+sum;
+  S.msg = nm(S,w)+' забирает взятку';
   if(S.newTr) S.msg += '. Последняя карта '+RNAME[S.newTr.c[0]]+SUIT[S.newTr.c[1]]+' ушла к '+nm(S,S.newTr.who)+': '+(S.newTr.same?'козырь остаётся ':'козырь теперь ')+SUIT[S.tr];
   check4A(S);
   if(S.phase==='play' && S.hands.every(h=>!h.length)) endGame(S);
@@ -493,7 +493,7 @@ function renderTable(){
     const deckH = `<div class="deck"><div class="stack">${dl>=1? backH('hid'):''}${dl>=2? cardH(S.tc,'tc'):''}${dl>=3? backH('bk'):''}</div>
       <div class="${S.last?'trnew':''}">Козырь ${SUIT[S.tr]}${S.last?' (новый)':''}</div><div>${dl? 'В колоде: '+dl : 'Колода пуста'}</div></div>`;
     const tr = S.trick ? S.trick.p.map((p,k)=>`<div class="play ${k===S.trick.b?'best':''}"><div class="who">${esc(nm(S,p.s))}</div><div class="cs">${p.c.map(c=>p.d?backH():cardH(c)).join('')}</div></div>`).join('')
-      : `<p class="muted" style="text-align:center">${S.lastT? esc(nm(S,S.lastT.w))+' взял прошлую взятку (+'+S.lastT.sum+')' : 'Стол пуст'}</p>`;
+      : `<p class="muted" style="text-align:center">${S.lastT? esc(nm(S,S.lastT.w))+' взял прошлую взятку' : 'Стол пуст'}</p>`;
     mid = `<div class="mid">${deckH}<div class="trick">${tr}</div></div>`;
   }
   // Подсказки и одна большая кнопка под картами
