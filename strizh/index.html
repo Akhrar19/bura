@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Стриж</title>
+<meta name="claude:search" content="Стриж: трёхмерная браузерная игра о полётах на тросе над большим городом на закате. Игрок за курьера раскачивается между небоскрёбами, пикирует, планирует на крыльях, бегает по стенам, делает трюки и развозит посылки. Клавиатура с мышью, сенсорный экран или геймпад. Swinging traversal game, open city.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@500;700&family=Unbounded:wght@600;900&display=swap">
+<style>
+:root{--ink:#fff6e6;--deep:#0d2f38;--coral:#ff6b4a;--mint:#8dffd9;--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#d98a6a;color:var(--ink);font:500 16px/1.45 "Golos Text",system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
+[hidden]{display:none!important}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+h1,h2,.big{font-family:Unbounded,"Golos Text",sans-serif;margin:0}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 6px #0d2f38aa}
+#speed{position:absolute;left:calc(22px + var(--l));bottom:calc(20px + var(--b))}
+#speed b{font:900 44px/1 Unbounded,sans-serif;font-variant-numeric:tabular-nums}
+#sparks{position:absolute;left:calc(22px + var(--l));top:calc(18px + var(--t));font:600 20px/1.2 Unbounded,sans-serif}
+#sparks i{display:inline-block;width:13px;height:13px;background:var(--mint);transform:rotate(45deg);margin-right:10px}
+#job{font:500 15px/1.35 "Golos Text",sans-serif;margin-top:8px;max-width:230px}
+#way{position:absolute;left:0;top:0;text-align:center;font-weight:700;font-size:14px;white-space:nowrap}
+#way i{display:block;width:16px;height:16px;margin:0 auto 4px;border:3px solid var(--coral);background:#fff6e6;transform:rotate(45deg)}
+#mark{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border:3px solid var(--mint);border-radius:50%}
+#combo{position:absolute;right:calc(24px + var(--r));top:34%;text-align:right;transition:opacity .25s;opacity:0}
+#combo b{display:block;font:900 32px/1.1 Unbounded,sans-serif}
+#toast{position:absolute;left:0;right:0;top:20%;text-align:center;font:600 22px/1.25 Unbounded,sans-serif;opacity:0;transition:opacity .25s;padding:0 16px}
+#hint{position:absolute;left:50%;bottom:calc(12% + var(--b));transform:translateX(-50%);width:max-content;max-width:min(86vw,520px);background:#0d2f38d9;padding:11px 20px;border-radius:12px;text-align:center;text-shadow:none}
+button{font:700 16px/1 "Golos Text",sans-serif;color:inherit;border:0;cursor:pointer;min-height:44px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+#pauseB{position:fixed;right:calc(16px + var(--r));top:calc(14px + var(--t));width:46px;height:46px;border-radius:12px;background:#0d2f3899}
+#pauseB::before{content:"";display:block;width:14px;height:16px;margin:auto;border:solid var(--ink);border-width:0 5px}
+#title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 calc(6vw + var(--r)) calc(6vh + var(--b)) calc(6vw + var(--l));background:linear-gradient(0deg,#0d2f38e6,#0d2f3800 62%)}
+#title h1{font-size:clamp(56px,13vw,150px);font-weight:900;line-height:.95;letter-spacing:-.03em}
+#title p{margin:12px 0 20px;max-width:46ch;font-size:18px}
+.go{background:var(--coral);color:#24100a;padding:0 34px;min-height:56px;border-radius:14px;font-size:19px;align-self:flex-start}
+.keys{margin-top:18px;display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px}
+.keys b{color:var(--mint)}
+#pause{position:fixed;inset:0;background:#0d2f38ee;overflow:auto;touch-action:pan-y;padding:calc(26px + var(--t)) calc(20px + var(--r)) calc(26px + var(--b)) calc(20px + var(--l))}
+#pause>div{max-width:760px;margin:auto}
+#pause h2{font-size:32px;margin-bottom:6px}
+.up{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:13px 0;border-bottom:1px solid #ffffff2b}
+.up span{font-size:14px;opacity:.85}.up button{grid-row:1/3;grid-column:2;background:var(--mint);color:#08262c;border-radius:10px;padding:0 18px}
+.up button:disabled{background:#ffffff24;color:var(--ink);cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin:20px 0}
+.row button:not(.go){background:#ffffff24;border-radius:12px;padding:0 20px}
+.row label{display:flex;gap:10px;align-items:center}input[type=range]{accent-color:var(--coral);width:150px;height:44px}
+#touch button{position:fixed;border-radius:50%;background:#0d2f3880;border:2px solid #fff6e680;font-size:13px;padding:0;touch-action:none}
+#touch button.on{background:var(--coral);color:#24100a}
+#stick{position:fixed;width:116px;height:116px;border-radius:50%;border:2px solid #fff6e680;background:#0d2f3840;left:calc(26px + var(--l));bottom:calc(76px + var(--b));pointer-events:none}
+#stick i{position:absolute;left:33px;top:33px;width:46px;height:46px;border-radius:50%;background:#fff6e6cc}
+body.touch #speed{left:0;right:0;text-align:center;bottom:auto;top:calc(16px + var(--t))}body.touch #speed b{font-size:28px}
+body.touch #hint{bottom:auto;top:calc(118px + var(--t));font-size:15px}
+body.touch #toast{top:34%}body.touch #combo{top:22%}
+@media(max-height:480px){body.touch #hint{top:calc(56px + var(--t));max-width:40vw}#title h1{font-size:60px}#title p{margin:6px 0 12px;font-size:16px}.keys{margin-top:10px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" hidden>
+  <div id="sparks"><i></i><span id="sp">0</span><div id="job"></div></div>
+  <div id="speed"><b id="sv">0</b> км/ч</div>
+  <div id="way"><i></i><span id="wd"></span></div>
+  <div id="mark"></div>
+  <div id="combo"><b id="cv"></b><span id="cn"></span></div>
+  <div id="toast" role="status"></div>
+  <div id="hint"></div>
+</div>
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <button data-k="main" style="width:104px;height:104px;font-size:17px;right:calc(22px + var(--r));bottom:calc(28px + var(--b))">Трос</button>
+  <button data-k="dive" style="width:68px;height:68px;right:calc(136px + var(--r));bottom:calc(22px + var(--b))">Нырок</button>
+  <button data-k="zip" style="width:68px;height:68px;right:calc(122px + var(--r));bottom:calc(102px + var(--b))">Рывок</button>
+  <button data-k="wing" style="width:68px;height:68px;right:calc(40px + var(--r));bottom:calc(144px + var(--b))">Крылья</button>
+  <button data-k="trick" style="width:60px;height:60px;right:calc(122px + var(--r));bottom:calc(182px + var(--b))">Трюк</button>
+  <button data-k="point" style="width:60px;height:60px;right:calc(44px + var(--r));bottom:calc(224px + var(--b))">К&nbsp;точке</button>
+</div>
+<button id="pauseB" aria-label="Пауза" hidden></button>
+<div id="title">
+  <h1>Стриж</h1>
+  <p>Курьер, световой трос и город на закате. Лови ритм раскачки: ныряй вниз, отпускай на взлёте.</p>
+  <button class="go" id="start" disabled>Загрузка…</button>
+  <div class="keys" id="keys"></div>
+</div>
+<div id="pause" hidden><div>
+  <h2>Пауза</h2>
+  <div class="row"><button class="go" id="resume">Лететь дальше</button><button id="home">На стартовую крышу</button><button id="snd"></button><label for="sens">Камера <input type="range" id="sens" min="0.3" max="2.5" step="0.1"></label></div>
+  <div class="big" style="font-size:20px">Снаряжение</div>
+  <div id="ups"></div>
+  <div class="keys" id="keys2"></div>
+</div></div>
+<script type="module" src="game.js"></script>
+</body>
+</html>
